@@ -21,6 +21,14 @@ function Board.seatToWorld(color, x, z, y)
   return {wx, (L.table_y or 0) + (y or 0), wz}
 end
 
+-- Обратно: мировые x, z → координаты места (x вправо, z от края к центру)
+function Board.worldToSeat(color, wx, wz)
+  local a = rad(Data.seat[color].angle)
+  local dx, dz = math.sin(a), -math.cos(a)
+  local rx, rz = math.cos(a), math.sin(a)
+  return wx * rx + wz * rz, Data.layout.seat_radius - (wx * dx + wz * dz)
+end
+
 -- Поворот предметов места «лицом к игроку»: надписи, плашки, жетоны
 function Board.seatRot(color)
   return (Data.layout.rot_offset - Data.seat[color].angle) % 360

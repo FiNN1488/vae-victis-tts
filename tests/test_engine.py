@@ -58,7 +58,10 @@ local function newObj(kind)
   o.createButton = function(b) table.insert(o.buttons, b) end
   o.editButton = function(b) for k, v in pairs(b) do if k ~= "index" then o.buttons[b.index + 1][k] = v end end end
   o.setInvisibleTo = function(list) o.hidden = list end
-  o.setPosition = function(p) o.pos = p end
+  o.setPosition = function(p) o.pos = {x = p[1] or p.x, y = p[2] or p.y, z = p[3] or p.z} end
+  o.getPosition = function() return o.pos or {x = 0, y = 0, z = 0} end
+  o.hasTag = function(t) for _, x in ipairs(o.tags) do if x == t then return true end end return false end
+  o.getQuantity = function() return o.qty or -1 end
   o.setRotation = function(r) o.rot = r end
   _objects[o.guid] = o
   return o
@@ -74,6 +77,10 @@ function spawnObjectData(p)
   table.insert(_spawned, p.data)
   local o = newObj(p.data.Name)
   o.data = p.data
+  for _, t in ipairs(p.data.Tags or {}) do table.insert(o.tags, t) end
+  local tr = p.data.Transform
+  if tr then o.pos = {x = tr.posX, y = tr.posY, z = tr.posZ} end
+  o.qty = p.data.Number
   if p.callback_function then p.callback_function(o) end
   return o
 end
@@ -103,6 +110,23 @@ end
 function click(color, rid, sign, who)
   local b = baseOf(color, rid)
   if sign > 0 then vvTokenPlus(b, who or color) else vvTokenMinus(b, who or color) end
+end
+-- Игрок снимает n жетонов со своего столбика и бросает их в точку (x, z)
+function handMove(who, color, rid, n, x, z)
+  local st = stackOf(color, rid)
+  local t = newObj("Custom_Token")
+  t.tags = {"vv_token_stack", "vv_res_" .. rid}
+  t.pos = st.getPosition()
+  t.qty = n > 1 and n or nil
+  t.held_by_color = who
+  onObjectPickUp(who, t)
+  t.pos = {x = x, y = 2, z = z}
+  t.held_by_color = nil
+  onObjectDrop(who, t)
+end
+function plateXZ(color, rid)
+  local p = Tokens.pos(color, Tokens.index(rid), 0, 0)
+  return p[1], p[3]
 end
 function makePlayer(color, host)
   return {color = color, host = host or false,
@@ -244,6 +268,34 @@ def main():
     check(board == "Игрок1 — Генерал", f"табличка Белого: {board!r}")
     check(g.Util.xml('Скл<о>нн"ость&') == "Скл&lt;о&gt;нн&quot;ость&amp;", "экранирование текста для интерфейса")
 
+    print("Живые жетоны")
+    lua.execute('S.started = true')
+    w0, r0 = g.Res.get("White", "army"), g.Res.get("Red", "army")
+    lua.execute('local x, z = plateXZ("Red", "army"); handMove("White", "White", "army", 2, x, z)')
+    check(g.Res.get("White", "army") == w0 - 2 and g.Res.get("Red", "army") == r0 + 2,
+          "переложил 2 жетона армии на столбик Красного — передача")
+    last = list(to_py(g.S.log_public))[-1]
+    check("передаёт армия 2" in last, f"передача в логе: «{last}»")
+    lua.execute('local x, z = plateXZ("White", "army"); handMove("White", "White", "army", 1, x, z)')
+    check(g.Res.get("White", "army") == w0 - 2, "вернул жетон на свой столбик — ничего не изменилось")
+    check(lua.eval('stackOf("White", "army")').data["Number"] == w0 - 2, "столбик восстановлен")
+    lua.execute('handMove("White", "White", "army", 1, 0, 0)')
+    check(g.Res.get("White", "army") == w0 - 3, "бросил жетон мимо столбиков — ушёл в банк")
+    check(any("сдал жетоны в банк" in l for l in list(to_py(g.S.log_public))[-2:]), "сдача в банк в логе")
+    lua.execute('local x, z = plateXZ("Red", "church"); handMove("White", "White", "army", 1, x, z)')
+    check(g.Res.get("White", "army") == w0 - 4 and g.Res.get("Red", "church") == 3,
+          "жетон армии на столбик церкви не засчитывается — уходит в банк")
+    infl = g.Res.get("Red", "influence")
+    lua.execute('local x, z = plateXZ("Red", "influence"); handMove("White", "White", "influence", 1, x, z)')
+    last_pub, last_full = list(to_py(g.S.log_public))[-1], list(to_py(g.S.log_full))[-1]
+    check(g.Res.get("Red", "influence") == infl + 1, "Влияние можно передать на скрытый столбик")
+    check("→" not in last_pub.split("(")[-1] and "+1" in last_pub, f"в общем логе без остатков: «{last_pub}»")
+    check("→" in last_full.split("(")[-1], "в полном логе с остатками")
+    before = g.Res.get("Red", "army")
+    lua.execute('local x, z = plateXZ("White", "army"); handMove("White", "Red", "army", 1, x, z)')
+    check(g.Res.get("Red", "army") == before, "чужие жетоны брать нельзя")
+    lua.execute('for i = 1, 4 do click("White", "army", 1) end')
+
     print("Покровители сословий")
     def holder(rid):
         return lua.eval(f'S.patrons.{rid}.holder')
@@ -261,7 +313,9 @@ def main():
     check(holder("aristocracy") == "White", "обогнал — жетон переходит")
     check(g.Patrons.count("White") == 2, "у Белого 2 жетона")
     lua.execute('S.winner = "White"; Patrons.updateAll()')
-    check(holder("army") == "center", "Победитель отдаёт жетон; у остальных равенство — в центр")
+    check(holder("army") == "Red", "Победитель отдаёт жетон армии следующему (Красный, армия 5)")
+    lua.execute('click("Yellow", "army", 1); click("Yellow", "army", 1); Patrons.moveTo("army", "White", true); Patrons.updateAll()')
+    check(holder("army") == "center", "у остальных равенство — жетон Победителя уходит в центр")
     check(holder("aristocracy") == "Red", "жетон Победителя уходит следующему по Склонности")
     lua.execute('S.winner = nil')
 

@@ -42,6 +42,37 @@ function Res.change(color, rid, delta, reason)
   return old, new
 end
 
+-- Как значение выглядит в логе: «армия 6→4» для всех или «Влияние −2»,
+-- если остаток скрыт (полный лог всегда со значениями)
+local function shown(color, rid, old, new, public)
+  local r = Data.res[rid]
+  if public and not Res.visibleToAll(color, rid) then
+    local diff = new - old
+    return string.format("%s %s%d", r.short, diff > 0 and "+" or "−", math.abs(diff))
+  end
+  return string.format("%s %d→%d", r.short, old, new)
+end
+
+-- Передать n ресурса от одного игрока другому (одна строка в логе).
+-- Нельзя отдать больше, чем есть. Возвращает, сколько передано.
+function Res.transfer(from, to, rid, n, reason)
+  local pf, pt = S.players[from], S.players[to]
+  if not (pf and pf.res and pt and pt.res) then return 0 end
+  n = math.min(Util.int(n), Res.get(from, rid))
+  if n <= 0 then return 0 end
+  local fo, to_old = Res.get(from, rid), Res.get(to, rid)
+  pf.res[rid] = fo - n
+  pt.res[rid] = to_old + n
+  local head = string.format("%s → %s: %s %s %d", Log.who(from), Log.who(to), reason or "передаёт",
+    Data.res[rid].short, n)
+  Log.add(
+    string.format("%s (%s; %s).", head, shown(from, rid, fo, fo - n, true), shown(to, rid, to_old, to_old + n, true)),
+    string.format("%s (%s; %s).", head, shown(from, rid, fo, fo - n, false), shown(to, rid, to_old, to_old + n, false)))
+  Res.changed(from, rid)
+  Res.changed(to, rid)
+  return n
+end
+
 -- Сюда подписываются интерфейс и планшет на столе
 function Res.changed(color, rid)
   if rid and Tokens and Tokens.refresh then Tokens.refresh(color, rid) end

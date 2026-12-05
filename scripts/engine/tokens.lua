@@ -2,8 +2,12 @@
 -- Под каждым столбиком подставка с подписью «армия 6» и кнопками − и +.
 -- Влияние и Богатство (подставка и столбик) видны только владельцу;
 -- Богатство Победителя видно всем, пока он на троне.
--- Сами числа хранит Res; столбик лишь показывает их и пересоздаётся
--- при каждом изменении. Жетоны закреплены: брать их руками не нужно.
+-- Числа хранит Res; столбик показывает их и пересоздаётся при изменении.
+-- Жетоны живые: игрок снимает жетоны со своего столбика рукой и
+--   кладёт на такой же столбик другого игрока — это передача;
+--   бросает на стол мимо столбиков — жетоны уходят в банк;
+--   возвращает на свой столбик — ничего не меняется.
+-- Брать жетоны с чужих столбиков нельзя: они сразу возвращаются.
 Tokens = {}
 
 Tokens.TAG_BASE = "vv_token_base"
@@ -20,12 +24,13 @@ local STACK_LIFT = 0.15          -- высота низа столбика на�
 local THICKNESS = 0.1            -- толщина одного жетона
 local FLIP = {0, 180, 0}         -- без разворота надписи на кнопках вверх ногами
 local BTN = {
-  label = {pos = {0, 0.2, -0.68},    w = 0,   h = 0,   font = 230},
+  label = {pos = {0, 0.2, -0.68},    w = 0,   h = 0,   font = 200},
   minus = {pos = {1.12, 0.2, 0.16},  w = 420, h = 420, font = 380},
   plus  = {pos = {-1.12, 0.2, 0.16}, w = 420, h = 420, font = 380},
 }
 
 local SPECTATORS = {"Grey", "Black"}
+local PLATE_HALF = {1.25, 0.85}  -- полуширина и полуглубина подставки (с запасом) в координатах места
 
 local function key(color, rid) return color .. "_" .. rid end
 
@@ -74,7 +79,8 @@ local function stackData(color, rid, i, n)
     Locked = true,
     CustomImage = {ImageURL = img(rid), ImageSecondaryURL = "", ImageScalar = 1, WidthScale = 0,
                    CustomToken = {Thickness = THICKNESS, MergeDistancePixels = 15, StandUp = false, Stackable = true}},
-    Tags = {Tokens.TAG_STACK},
+    -- метка ресурса переходит и на жетоны, снятые со столбика рукой
+    Tags = {Tokens.TAG_STACK, "vv_res_" .. rid},
   }
   if n > 1 then d.Number = n end
   return d
@@ -100,12 +106,47 @@ end
 
 local function getObj(guid) return guid and getObjectFromGUID(guid) or nil end
 
--- Пересоздать столбик под текущее значение
+-- Лежит ли точка pos на подставке ресурса i игрока color
+function Tokens.inPlate(color, i, pos)
+  local t = Data.layout.tokens
+  local x, z = Board.worldToSeat(color, pos[1] or pos.x, pos[3] or pos.z)
+  return math.abs(x - (t.x0 + (i - 1) * t.step)) <= PLATE_HALF[1] and math.abs(z - t.z) <= PLATE_HALF[2]
+end
+
+-- Чья подставка под точкой pos: цвет и ресурс (или nil)
+function Tokens.plateAt(pos)
+  for _, color in ipairs(S.order) do
+    for i, r in ipairs(Data.resources) do
+      if Tokens.inPlate(color, i, pos) then return color, r.id end
+    end
+  end
+  return nil
+end
+
+-- Ресурс жетона по метке vv_res_<id>
+function Tokens.ridOf(obj)
+  for _, r in ipairs(Data.resources) do
+    if obj.hasTag("vv_res_" .. r.id) then return r.id end
+  end
+  return nil
+end
+
+local function quantity(obj)
+  local q = obj.getQuantity()
+  return (q and q > 0) and q or 1
+end
+
+-- Пересоздать столбик под текущее значение. Заодно убирает с подставки
+-- все лежащие там жетоны этого ресурса (снятые и положенные рукой).
 function Tokens.respawnStack(color, rid)
   local k = key(color, rid)
   local old = getObj(S.token_stacks[k])
   if old then old.destruct() end
   S.token_stacks[k] = nil
+  local i0 = Tokens.index(rid)
+  for _, o in ipairs(getObjectsWithTag("vv_res_" .. rid)) do
+    if not o.held_by_color and Tokens.inPlate(color, i0, o.getPosition()) then o.destruct() end
+  end
   local n = Res.get(color, rid)
   if n <= 0 then return end
   local i = Tokens.index(rid)
@@ -179,5 +220,43 @@ function Tokens.click(obj, playerColor, delta)
   local old, new = Res.change(info.color, info.rid, delta, "ручная правка")
   if old == new and delta < 0 then
     Seats.tell(Player[playerColor], "Меньше нуля нельзя.")
+  end
+end
+
+---------------------------------------------------------------------------
+-- Живые жетоны: игрок взял и положил жетоны рукой
+---------------------------------------------------------------------------
+local pickedFrom = {}   -- [guid жетона в руке] = {color, rid}
+
+function Tokens.onPickUp(playerColor, obj)
+  if not obj.hasTag(Tokens.TAG_STACK) then return end
+  local rid = Tokens.ridOf(obj)
+  local color, plateRid = Tokens.plateAt(obj.getPosition())
+  if not (rid and color and plateRid == rid) then return end
+  if playerColor ~= color then
+    -- чужие жетоны: вернуть на место
+    obj.destruct()
+    Tokens.respawnStack(color, rid)
+    Seats.tell(Player[playerColor], "Это жетоны другого игрока — брать их нельзя.")
+    return
+  end
+  pickedFrom[obj.getGUID()] = {color = color, rid = rid}
+  obj.setInvisibleTo(Tokens.hiddenFrom(color, rid))
+end
+
+function Tokens.onDrop(playerColor, obj)
+  local from = pickedFrom[obj.getGUID()]
+  if not from then return end
+  pickedFrom[obj.getGUID()] = nil
+  local n = quantity(obj)
+  local to, toRid = Tokens.plateAt(obj.getPosition())
+  obj.destruct()                       -- дальше жетоны покажет пересозданный столбик
+  if to == from.color and toRid == from.rid then
+    Tokens.respawnStack(from.color, from.rid)            -- вернул на место
+  elseif to and toRid == from.rid then
+    Res.transfer(from.color, to, from.rid, n, "передаёт")
+  else
+    local old, new = Res.change(from.color, from.rid, -n, "сдал жетоны в банк")
+    if old == new then Tokens.respawnStack(from.color, from.rid) end
   end
 end

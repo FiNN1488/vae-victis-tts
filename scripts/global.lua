@@ -37,6 +37,15 @@ end
 -- Обработчики кнопок интерфейса (имена указаны в XML, см. engine/ui.lua)
 ---------------------------------------------------------------------------
 
+-- Живые жетоны: взяли и положили рукой (engine/tokens.lua)
+function onObjectPickUp(playerColor, obj)
+  if S and S.started then Tokens.onPickUp(playerColor, obj) end
+end
+
+function onObjectDrop(playerColor, obj)
+  if S and S.started then Tokens.onDrop(playerColor, obj) end
+end
+
 -- Кнопки на подставках жетонов (engine/tokens.lua)
 function vvTokenMinus(obj, playerColor) Tokens.click(obj, playerColor, -1) end
 function vvTokenPlus(obj, playerColor) Tokens.click(obj, playerColor, 1) end
