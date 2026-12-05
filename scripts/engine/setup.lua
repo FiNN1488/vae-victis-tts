@@ -99,6 +99,20 @@ function Setup.writeHeader()
   Log.header("")
 end
 
+-- Скрытая зона над классовыми картами игрока (видна только ему)
+function Setup.classZone(color)
+  local z = Board.seatZone(color, "class")
+  local p = Board.seatToWorld(color, z.x, z.z, 1.5)
+  Cards.spawn({
+    Name = "FogOfWarTrigger",
+    Transform = {posX = p[1], posY = p[2], posZ = p[3], rotX = 0, rotY = Board.seatRot(color), rotZ = 0,
+                 scaleX = z.w + 0.6, scaleY = 3, scaleZ = z.h + 1.6},
+    FogColor = color,
+    Locked = true,
+    Tags = {"vv_hidden_zone"},
+  }, function(o) o.interactable = false end)
+end
+
 -- Раскладка карт на старте
 function Setup.spawnTable()
   local starters = {}
@@ -108,11 +122,16 @@ function Setup.spawnTable()
 
     Cards.spawn(Cards.cardData(Cards.portraitId(p.class), Board.seatZonePos(color, "portrait"), rot, false))
 
+    -- Классовые карты — каждая отдельно, веером (видны названия), под скрытой
+    -- зоной: что лежит у игрока, видит только он (заговоры Аристократа — тайна)
     local classIds = Data.classCardIds(p.class)
-    if #classIds > 0 then
-      Cards.spawn(Cards.deckData(classIds, Board.seatZonePos(color, "class"), rot, false,
-        "Классовые карты: " .. Data.class[p.class].name))
+    for i, id in ipairs(classIds) do
+      local zc = Board.seatZone(color, "class")
+      local dz = 0.7 * ((#classIds - 1) / 2 - (i - 1))
+      local pos = Board.seatToWorld(color, zc.x, zc.z + dz, 1 + 0.2 * i)
+      Cards.spawn(Cards.cardData(id, pos, rot, false))
     end
+    if #classIds > 0 then Setup.classZone(color) end
 
     local sphere = Data.starterSphereId(p.class)
     if sphere then

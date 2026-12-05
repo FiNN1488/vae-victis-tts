@@ -71,6 +71,7 @@ function Fx.permanents()
     local o = getObjectFromGUID(g)
     local pos = o and o.getPosition()
     local gone = not o or Play.handAt(pos) or Piles.inCenter("discard", pos) or Piles.inCenter("deck", pos)
+      or (info.class and Board.inSeatZone(info.author, "class", pos))   -- классовую карту забрали к себе
     if gone then
       S.permanents[g] = nil
     else
@@ -533,24 +534,31 @@ ops.destroy_sphere = function(a, ctx, nxt)
   end)
 end
 
+-- «Выкуп»: владелец отдаёт сферу (за price Богатства, 0 — даром)
+-- или платит refuse Богатства в банк. Не хватает на отказ — отдаёт.
 ops.buyout = function(a, ctx, nxt)
-  local price = Fx.val(a.price, ctx)
-  chooseSphere(ctx, "Какую сферу выкупить", function(owner, sphere)
+  local price = Fx.val(a.price or 0, ctx)
+  local refuse = Fx.val(a.refuse or price, ctx)
+  chooseSphere(ctx, "Какую сферу потребовать", function(owner, sphere)
     if not sphere then return nxt() end
     local sname = sphereName(sphere)
-    Log.add(string.format("%s предлагает %s %d Богатства за сферу «%s».", Log.who(ctx.me), Log.who(owner), price, sname))
-    local labels = {"Продать «" .. sname .. "» за " .. price .. " Богатства"}
-    local canRefuse = Res.get(owner, "wealth") >= price
-    if canRefuse then table.insert(labels, "Отказаться: заплатить " .. price .. " Богатства в банк") end
-    UIx.ask(owner, Log.who(ctx.me) .. " выкупает вашу сферу «" .. sname .. "»." ..
-        (canRefuse and "" or " Богатства на отказ не хватает — только продажа."), labels, function(i)
+    if price > 0 then
+      Log.add(string.format("%s предлагает %s %d Богатства за сферу «%s».", Log.who(ctx.me), Log.who(owner), price, sname))
+    else
+      Log.add(string.format("%s требует у %s сферу «%s».", Log.who(ctx.me), Log.who(owner), sname))
+    end
+    local labels = {price > 0 and ("Продать «" .. sname .. "» за " .. price .. " Богатства") or ("Отдать «" .. sname .. "»")}
+    local canRefuse = Res.get(owner, "wealth") >= refuse
+    if canRefuse then table.insert(labels, "Оставить себе: заплатить " .. refuse .. " Богатства в банк") end
+    UIx.ask(owner, Log.who(ctx.me) .. " требует вашу сферу «" .. sname .. "»." ..
+        (canRefuse and "" or " Богатства на отказ не хватает — придётся отдать."), labels, function(i)
       if i == 2 and canRefuse then
-        Res.change(owner, "wealth", -price, "отказ от выкупа «" .. sname .. "»")
-        Log.add(string.format("%s отказывается продать «%s».", Log.who(owner), sname))
+        Res.change(owner, "wealth", -refuse, "отказ отдать «" .. sname .. "»")
+        Log.add(string.format("%s оставляет сферу «%s» себе и платит %d Богатства в банк.", Log.who(owner), sname, refuse))
         return nxt()
       end
-      Res.transfer(ctx.me, owner, "wealth", price, "выкуп сферы «" .. sname .. "»:")
-      Log.add(string.format("%s продаёт сферу «%s» игроку %s.", Log.who(owner), sname, Log.who(ctx.me)))
+      if price > 0 then Res.transfer(ctx.me, owner, "wealth", price, "выкуп сферы «" .. sname .. "»:") end
+      Log.add(string.format("%s отдаёт сферу «%s» игроку %s.", Log.who(owner), sname, Log.who(ctx.me)))
       Play.placeSphere(ctx.me, sphere, function() Fx.followSphere(sphere); nxt() end)
     end)
   end)
@@ -590,7 +598,7 @@ ops.scout = function(a, ctx, nxt)
   UIx.ask(ctx.me, "Верх колоды (первая — самая верхняя). Какую карту взять?", labels, function(i)
     local pick = top[i] or top[1]
     local h = Player[ctx.me].getHandTransform()
-    deck.takeObject({guid = pick.guid, position = {h.position.x, h.position.y + 0.5, h.position.z}, smooth = true})
+    deck.takeObject({guid = pick.guid, position = {h.position.x, h.position.y + 0.5, h.position.z}, rotation = Piles.handRot(h), smooth = true})
     Log.add(Log.who(ctx.me) .. " берёт одну карту из трёх верхних (" .. name(ctx.card) .. ").")
     local rest = {}
     for _, info in ipairs(top) do if info.guid ~= pick.guid then table.insert(rest, info) end end
@@ -635,7 +643,7 @@ ops.archive = function(a, ctx, nxt)
   Fx.askList(ctx.me, "Какую карту взять из сброса?", labels, function(i)
     local info = list[i] or list[1]
     local h = Player[ctx.me].getHandTransform()
-    pile.takeObject({guid = info.guid, position = {h.position.x, h.position.y + 0.5, h.position.z}, smooth = true})
+    pile.takeObject({guid = info.guid, position = {h.position.x, h.position.y + 0.5, h.position.z}, rotation = Piles.handRot(h), smooth = true})
     Log.add(string.format("%s берёт из сброса «%s».", Log.who(ctx.me), labels[i] or labels[1]))
     nxt()
   end)

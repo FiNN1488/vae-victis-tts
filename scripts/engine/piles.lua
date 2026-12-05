@@ -46,12 +46,19 @@ function Piles.size(obj)
 end
 
 -- Карту — в руку игрока (одиночную карту TTS раздать не умеет, кладём сами)
+-- Поворот карты лицом к хозяину руки. У карт в TTS свой отсчёт поворота:
+-- лицом к игроку карта повёрнута на 180° относительно зоны руки
+-- (без этого карта, вернувшаяся в руку, лежала вверх ногами — FiNN 05.12.2026).
+function Piles.handRot(h)
+  return {0, ((h.rotation.y or h.rotation[2] or 0) + 180) % 360, 0}
+end
+
 function Piles.toHand(card, color)
   local pl = Player[color]
   local h = pl and pl.getHandTransform and pl.getHandTransform()
   if not h then return end
   card.setLock(false)
-  card.setRotation(h.rotation)
+  card.setRotation(Piles.handRot(h))
   card.setPositionSmooth({h.position.x, h.position.y + 0.5, h.position.z}, false, true)
 end
 

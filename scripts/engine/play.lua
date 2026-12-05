@@ -66,7 +66,14 @@ end
 
 local function back(obj, color, msg)
   recent[obj.getGUID()] = nil
-  Piles.toHand(obj, color)
+  local c = cardOf(obj)
+  if c and c.category == "class" then
+    -- классовая карта возвращается в свою зону, а не в руку
+    obj.setRotation({0, Board.cardRot(color), 0})
+    obj.setPositionSmooth(Board.seatZonePos(color, "class", 2), false, true)
+  else
+    Piles.toHand(obj, color)
+  end
   if msg then Seats.tell(Player[color], msg) end
 end
 
@@ -101,10 +108,21 @@ end
 -- События TTS
 ---------------------------------------------------------------------------
 
+-- Классовую карту играют прямо из своей зоны «Классовые карты»
+local function inOwnClassZone(color, obj, c)
+  return c and c.category == "class" and S.players[color] ~= nil
+     and Board.inSeatZone(color, "class", obj.getPosition())
+end
+
 function Play.onPickUp(color, obj)
-  if not cardOf(obj) then return end
+  local c = cardOf(obj)
+  if not c then return end
   local hand = Play.handAt(obj.getPosition())
-  if hand then fromHand[obj.getGUID()] = hand end
+  if hand then
+    fromHand[obj.getGUID()] = hand
+  elseif inOwnClassZone(color, obj, c) then
+    fromHand[obj.getGUID()] = color
+  end
 end
 
 function Play.onDrop(color, obj)
@@ -116,6 +134,7 @@ function Play.onDrop(color, obj)
   recent[g] = true
   Wait.time(function() recent[g] = nil end, 1)
   if Play.handAt(obj.getPosition()) then return end      -- вернули в руку или переложили в другую
+  if inOwnClassZone(origin, obj, cardOf(obj)) then return end  -- переложили внутри своей зоны
   Play.start(origin, obj)
 end
 
@@ -146,6 +165,7 @@ function Play.start(color, obj)
   end
   local why = Pay.forbidden(color, c)
   if not why and c.cancels then why = Fx.vetoAllowed(color) end
+  if not why and c.duration == "plot" then why = Play.plotCheck(color, obj) end
   if not why and c.category ~= "sphere" then
     local _, placeErr = Fx.checkPlace(color, obj, c)
     why = placeErr or Fx.precheck(color, c)
@@ -203,8 +223,47 @@ function Play.start(color, obj)
 end
 
 -- Оплата прошла (или карта бесплатная): лог, списание, окно «Вето», эффект
+-- Заговоры Аристократа (ТЗ 3): перед собой, не больше одного, рубашкой вверх
+local function isPlot(o)
+  local c = o and Data.card[o.getGMNotes()]
+  return c and c.duration == "plot"
+end
+
+function Play.plotCheck(color, obj)
+  if Fx.holderAt(obj.getPosition()) ~= color then
+    return "Заговор кладут перед собой, на своё поле."
+  end
+  for _, o in ipairs(getObjectsWithTag("vv_card")) do
+    if o ~= obj and isPlot(o) and not o.held_by_color and Tokens.inField(color, o.getPosition())
+       and not Board.inSeatZone(color, "class", o.getPosition()) and not Play.handAt(o.getPosition()) then
+      return "Перед вами уже лежит заговор. Новый можно выложить, когда тот вернётся к вам."
+    end
+  end
+  return nil
+end
+
+-- Раскрытие заговора: игрок перевернул его лицом вверх (клавиша F)
+function Play.onRotate(color, obj, flipNew, flipOld)
+  if not isPlot(obj) or flipNew == flipOld then return end
+  local owner = Tokens.fieldAt(obj.getPosition())
+  if not owner or Board.inSeatZone(owner, "class", obj.getPosition()) then return end
+  if flipNew < 90 or flipNew > 270 then
+    local c = Data.card[obj.getGMNotes()]
+    Log.add(string.format("%s раскрывает заговор «%s». Сработал он или провалился — решают по условию на карте; потом карта возвращается Аристократу в зону классовых карт.",
+      Log.who(owner), c.name))
+  end
+end
+
 function Play.done(color, obj, c, rid, cost)
   local name = "«" .. c.name .. "»"
+  if c.duration == "plot" then
+    -- название не пишем: что за заговор, знает только хозяин
+    obj.setLock(false)
+    obj.setRotation({0, Board.cardRot(color), 180})
+    Log.add(Log.who(color) .. " выкладывает заговор рубашкой вверх.")
+    clearPending(color)
+    return
+  end
   local kind = c.duration == "permanent" and "постоянная" or (c.duration == "plot" and "заговор" or "разовая")
   local paid = rid and (", платит " .. costText(cost, rid)) or ", бесплатно"
   Log.add(string.format("%s разыгрывает %s (%s, %s)%s.", Log.who(color), name, c.type, kind, paid))

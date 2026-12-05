@@ -50,6 +50,12 @@ function onObjectPickUp(playerColor, obj)
   Play.onPickUp(playerColor, obj)
 end
 
+-- Перевернули карту (F): раскрытие заговора (engine/play.lua)
+function onObjectRotate(obj, spin, flip, playerColor, oldSpin, oldFlip)
+  if not (S and S.started and not S.ended) then return end
+  Play.onRotate(playerColor, obj, flip, oldFlip)
+end
+
 function onObjectDrop(playerColor, obj)
   if not (S and S.started and not S.ended) then return end
   Tokens.onDrop(playerColor, obj)

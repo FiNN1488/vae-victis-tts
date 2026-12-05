@@ -237,9 +237,8 @@ function Tokens.restore()
     local o = getObj(guid)
     if o then Tokens.addButtons(o, info.color, info.rid) end
   end
-  for _, guid in pairs(S.token_zones or {}) do
-    local z = getObj(guid)
-    if z then z.interactable = false end
+  for _, z in ipairs(getObjectsWithTag("vv_hidden_zone")) do
+    z.interactable = false
   end
 end
 

@@ -74,8 +74,8 @@
     "manual_note": "Переход к новому Победителю — этап 5."
   },
   "vykup": {
-    "automation": "auto", "precheck": ["other_sphere"], "requires": {"res": "wealth", "n": 5},
-    "on_play": [{"op": "buyout", "price": 5}]
+    "automation": "auto", "precheck": ["other_sphere"],
+    "on_play": [{"op": "buyout", "price": 0, "refuse": 5}]
   },
   "finansovye-mahinacii": {
     "automation": "auto", "place": "self",
