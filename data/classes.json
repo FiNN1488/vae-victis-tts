@@ -1,0 +1,10 @@
+{
+  "_comment": "Классы (ТЗ раздел 3). resource — опора и путь к трону. Стартовая сфера берётся из spheres.csv, классовые карты — из каталога (колонка «Тип»: «Классовая · <класс>»). portraits — варианты портрета класса: в базе один, с обычной рубашкой; модули добавят свои варианты оборота.",
+  "classes": [
+    {"id": "general",    "name": "Генерал",    "resource": "army",        "color": "#c0392b", "portraits": [{"variant": "base", "back": "back_class"}]},
+    {"id": "patrician",  "name": "Патриций",   "resource": "wealth",      "color": "#c9a227", "portraits": [{"variant": "base", "back": "back_class"}]},
+    {"id": "official",   "name": "Чиновник",   "resource": "people",      "color": "#27ae60", "portraits": [{"variant": "base", "back": "back_class"}]},
+    {"id": "bishop",     "name": "Епископ",    "resource": "church",      "color": "#b8c0c8", "portraits": [{"variant": "base", "back": "back_class"}]},
+    {"id": "aristocrat", "name": "Аристократ", "resource": "aristocracy", "color": "#8e44ad", "portraits": [{"variant": "base", "back": "back_class"}]}
+  ]
+}

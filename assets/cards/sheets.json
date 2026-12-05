@@ -117,6 +117,19 @@
       "cards": [
         "zakon-shablon"
       ]
+    },
+    "portraits": {
+      "file": "sheets/portraits.png",
+      "back": "backs/back_class.png",
+      "cols": 6,
+      "rows": 1,
+      "cards": [
+        "portrait-general",
+        "portrait-patrician",
+        "portrait-official",
+        "portrait-bishop",
+        "portrait-aristocrat"
+      ]
     }
   }
 }

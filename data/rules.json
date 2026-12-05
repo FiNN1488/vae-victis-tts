@@ -1,0 +1,12 @@
+{
+  "_comment": "Числа из правил (ТЗ 2.2, 2.3, 2.5, 2.6, 4). Меняются здесь, код их не знает.",
+  "start_each": 3,
+  "start_class_bonus": 3,
+  "start_hand": 6,
+  "hand_limit": 7,
+  "throne_threshold": 30,
+  "max_permanents_per_author": 2,
+  "laws_stock": 20,
+  "min_players": 3,
+  "max_players": 6
+}

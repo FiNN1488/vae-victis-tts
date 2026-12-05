@@ -1,0 +1,238 @@
+"""Автотесты скрипта стола без запуска Tabletop Simulator.
+
+Скрипт из build/global_script.lua запускается в Lua 5.2 (библиотека lupa),
+а функции TTS (интерфейс, блокнот, создание объектов) заменены заглушками.
+
+Запуск из корня репозитория:
+    python tools/build_save/build_save.py --no-copy
+    python tests/test_engine.py
+"""
+import json
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from lupa import lua52
+
+ROOT = Path(__file__).resolve().parents[1]
+
+STUBS = r"""
+_ui = {xml = "", values = {}, attrs = {}}
+UI = {
+  setXml = function(x) _ui.xml = x end,
+  setValue = function(id, v) _ui.values[id] = v end,
+  setAttribute = function(id, k, v) _ui.attrs[id .. "." .. k] = v end,
+}
+_chat = {}
+function printToAll(t) table.insert(_chat, t) end
+function broadcastToAll(t) table.insert(_chat, "!" .. t) end
+
+_tabs = {}
+Notes = {
+  getNotebookTabs = function()
+    local out = {}
+    for i, t in ipairs(_tabs) do table.insert(out, {index = i - 1, title = t.title, body = t.body}) end
+    return out
+  end,
+  addNotebookTab = function(p) table.insert(_tabs, {title = p.title, body = p.body}) end,
+  editNotebookTab = function(p) _tabs[p.index + 1] = {title = p.title, body = p.body} end,
+}
+
+_lines = 0
+Global = {setVectorLines = function(l) _lines = #l end}
+
+_objects = {}
+_guid = 0
+local function newObj(kind)
+  _guid = _guid + 1
+  local o = {kind = kind, guid = "g" .. _guid, tags = {}, text = ""}
+  o.TextTool = {setValue = function(v) o.text = v end, setFontSize = function() end}
+  o.setLock = function() end
+  o.addTag = function(t) table.insert(o.tags, t) end
+  o.getGUID = function() return o.guid end
+  o.destruct = function() _objects[o.guid] = nil end
+  o.shuffle = function() o.shuffled = true end
+  o.deal = function(n, color) _dealt[color] = (_dealt[color] or 0) + n end
+  _objects[o.guid] = o
+  return o
+end
+_dealt = {}
+_spawned = {}
+function spawnObject(p)
+  local o = newObj(p.type)
+  if p.callback_function then p.callback_function(o) end
+  return o
+end
+function spawnObjectData(p)
+  table.insert(_spawned, p.data)
+  local o = newObj(p.data.Name)
+  if p.callback_function then p.callback_function(o) end
+  return o
+end
+function getObjectsWithTag(tag)
+  local out = {}
+  for _, o in pairs(_objects) do
+    for _, t in ipairs(o.tags) do if t == tag then table.insert(out, o) end end
+  end
+  return out
+end
+function getObjectFromGUID(g) return _objects[g] end
+Wait = {frames = function(f) f() end, condition = function(f) f() end}
+
+Player = {}
+for i, c in ipairs({"White", "Red", "Yellow", "Green", "Blue", "Purple"}) do
+  Player[c] = {seated = i <= 4, steam_name = "Игрок" .. i, color = c}
+end
+function makePlayer(color, host)
+  return {color = color, host = host or false,
+          broadcast = function(t) table.insert(_chat, color .. ": " .. t) end}
+end
+"""
+
+failures = []
+
+
+def check(cond, msg):
+    if cond:
+        print("  ок  —", msg)
+    else:
+        print("  ОШИБКА —", msg)
+        failures.append(msg)
+
+
+def to_py(v):
+    if lua52.lua_type(v) == "table":
+        keys = list(v.keys())
+        if keys and all(isinstance(k, int) for k in keys) and sorted(keys) == list(range(1, len(keys) + 1)):
+            return [to_py(v[k]) for k in sorted(keys)]
+        return {str(k): to_py(v[k]) for k in keys}
+    return v
+
+
+def new_lua():
+    lua = lua52.LuaRuntime(unpack_returned_tuples=True)
+
+    def to_lua(v):
+        if isinstance(v, dict):
+            return lua.table_from({k: to_lua(x) for k, x in v.items()})
+        if isinstance(v, list):
+            return lua.table_from([to_lua(x) for x in v])
+        return v
+
+    lua.globals().JSON = lua.table_from({
+        "encode": lambda t: json.dumps(to_py(t), ensure_ascii=False),
+        "decode": lambda s: to_lua(json.loads(s)),
+    })
+    lua.execute(STUBS)
+    lua.execute((ROOT / "build/global_script.lua").read_text(encoding="utf-8"))
+    return lua
+
+
+def tab_body(lua, title):
+    for t in to_py(lua.eval("_tabs")) or []:
+        if t["title"] == title:
+            return t["body"]
+    return None
+
+
+def main():
+    lua = new_lua()
+    g = lua.globals()
+    print("Загрузка стола")
+    g.onLoad("")
+    check(g._lines > 0, "нарисованы линии зон")
+    labels = len(to_py(lua.eval("getObjectsWithTag('vv_layout')")) or [])
+    check(labels == 6 * 4 + 6, f"подписи зон созданы ({labels})")
+    xml = g._ui.xml
+    try:
+        ET.fromstring("<root>" + xml + "</root>")
+        check(True, "XML интерфейса читается без ошибок")
+    except ET.ParseError as e:
+        check(False, f"XML интерфейса битый: {e}")
+    check('visibility="Red"' in xml, "личная панель Красного видна только Красному")
+
+    print("Выбор классов")
+    lua.execute('vvClassBtn(makePlayer("White"), nil, "c_White_general")')
+    lua.execute('vvClassBtn(makePlayer("Red"), nil, "c_Red_patrician")')
+    lua.execute('vvClassBtn(makePlayer("Yellow"), nil, "c_Yellow_bishop")')
+    lua.execute('vvClassBtn(makePlayer("Green"), nil, "c_White_official")')  # чужой цвет
+    check(g.S.players["White"]["class"] == "general", "Белый выбрал Генерала")
+    check(g.S.players["Green"] is None, "за чужой цвет класс не выбирается")
+
+    print("Начало партии")
+    lua.execute('vvStartBtn(makePlayer("Red", false))')
+    check(not g.S.started, "не хозяин стола начать не может")
+    lua.execute('vvStartBtn(makePlayer("White", true))')
+    check(g.S.started, "хозяин начал партию")
+    check(list(to_py(g.S.order)) == ["White", "Red", "Yellow"], "порядок игроков по местам")
+    check(g.Res.get("White", "army") == 6 and g.Res.get("White", "church") == 3,
+          "Генерал: армия 3+3=6, остальное по 3")
+    check(g.Res.get("Red", "wealth") == 6, "Патриций: Богатство 6")
+
+    spawned = to_py(lua.eval("_spawned"))
+    deck = [o for o in spawned if o.get("Nickname") == "Колода"][0]
+    check(len(deck["ContainedObjects"]) == 154 - 3, f"в колоде 154 − 3 стартовые сферы = {len(deck['ContainedObjects'])}")
+    ids = [c["GMNotes"] for c in deck["ContainedObjects"]]
+    check("kazarmy" not in ids and "cerkvi" not in ids, "стартовые сферы Генерала и Епископа убраны из колоды")
+    laws = [o for o in spawned if o.get("Nickname") == "Запас законов"][0]
+    check(len(laws["ContainedObjects"]) == 20, "запас законов — 20 карт")
+    portraits = [o for o in spawned if o.get("GMNotes", "").startswith("portrait-")]
+    check(len(portraits) == 3, "три портрета классов на столе")
+    dolg = [o for o in spawned if o.get("Nickname") == "Классовые карты: Патриций"]
+    check(dolg and len(dolg[0]["ContainedObjects"]) == 2, "у Патриция 2 карты «Долг»")
+    dealt = to_py(lua.eval("_dealt"))
+    check(dealt == {"White": 6, "Red": 6, "Yellow": 6}, f"роздано по 6 карт: {dealt}")
+    ids_ok = all(c["CardID"] // 100 in (1, 2) for c in deck["ContainedObjects"])
+    check(ids_ok, "номера карт колоды — с листов колоды и сфер")
+
+    print("Ручная правка ресурсов")
+    lua.execute('vvResBtn(makePlayer("Red"), nil, "b_Red_wealth_p")')
+    check(g.Res.get("Red", "wealth") == 7, "Богатство Патриция 6→7")
+    pub = list(to_py(g.S.log_public))[-1]
+    full = list(to_py(g.S.log_full))[-1]
+    check("+1" in pub and "7" not in pub, f"общий лог не выдаёт остаток: «{pub}»")
+    check("6→7" in full, f"полный лог со значениями: «{full}»")
+    lua.execute('vvResBtn(makePlayer("White"), nil, "b_Red_wealth_p")')
+    check(g.Res.get("Red", "wealth") == 7, "чужой ресурс поменять нельзя")
+    lua.execute('vvResBtn(makePlayer("White"), nil, "b_White_army_p")')
+    check("армия 6→7" in list(to_py(g.S.log_public))[-1], "Склонность в общем логе — со значением")
+    for _ in range(10):
+        lua.execute('vvResBtn(makePlayer("Yellow"), nil, "b_Yellow_people_m")')
+    check(g.Res.get("Yellow", "people") == 0, "ресурс не уходит ниже нуля")
+    check(g._ui["values"]["v_Red_wealth"] == "7", "панель Красного показывает 7")
+    check(g._ui["values"]["s_Red_wealth"] == "скрыто", "в сводке Богатство Патриция скрыто")
+    check(g._ui["values"]["s_Red_throne"] == "скрыто", "в сводке «до 30» у Патриция скрыто")
+    check(g._ui["values"]["s_White_throne"] == "23", "Генералу до трона 30 − 7 = 23")
+    board = lua.eval("getObjectFromGUID(S.board_guids.White)").text
+    check("армия 7" in board and "Влияние" not in board, f"планшет Белого: открытые значения ({board!r})")
+
+    print("Лог")
+    body = tab_body(lua, "Лог партии")
+    check(body and body.startswith("Партия «Горе Побеждённым»"), "общий лог в блокноте начинается с шапки")
+    check("[Подготовка]" in body, "записи до первого хода помечены [Подготовка]")
+    check("Богатство 6→7" not in body, "в общем логе нет скрытых значений")
+
+    print("Сохранение и загрузка")
+    saved = g.onSave()
+    lua2 = new_lua()
+    lua2.globals().onLoad(saved)
+    check(lua2.globals().Res.get("Red", "wealth") == 7, "после перезагрузки Богатство Патриция = 7")
+    check(len(to_py(lua2.eval("getObjectsWithTag('vv_layout')")) or []) == 0,
+          "при той же раскладке подписи не создаются заново")
+
+    print("Конец партии")
+    lua.execute('vvEndBtn(makePlayer("White", true))')
+    full_body = tab_body(lua, "Полный лог")
+    check(full_body and "6→7" in full_body and "Итог партии" in full_body, "полный лог со значениями и итогом")
+
+    print()
+    if failures:
+        print(f"Не прошло проверок: {len(failures)}")
+        sys.exit(1)
+    print("Все проверки прошли.")
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    main()

@@ -1,0 +1,11 @@
+{
+  "_comment": "Шесть ресурсов (ТЗ 2.1). hidden — видит только владелец; short — как ресурс пишется в логе; estate — тип карт, которые этим ресурсом оплачиваются.",
+  "resources": [
+    {"id": "influence",   "name": "Влияние",                 "short": "Влияние",      "hidden": true,  "estate": ""},
+    {"id": "wealth",      "name": "Богатство",               "short": "Богатство",    "hidden": true,  "estate": "Финансовое"},
+    {"id": "army",        "name": "Склонность армии",        "short": "армия",        "hidden": false, "estate": "Военное"},
+    {"id": "church",      "name": "Склонность церкви",       "short": "церковь",      "hidden": false, "estate": "Церковное"},
+    {"id": "aristocracy", "name": "Склонность аристократии", "short": "аристократия", "hidden": false, "estate": "Политическое"},
+    {"id": "people",      "name": "Склонность народа",       "short": "народ",        "hidden": false, "estate": "Народное"}
+  ]
+}
