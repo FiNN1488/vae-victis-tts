@@ -64,8 +64,26 @@ local function newObj(kind)
   o.getQuantity = function() return o.qty or -1 end
   o.removeTag = function(t) for i, x in ipairs(o.tags) do if x == t then table.remove(o.tags, i) return end end end
   o.setRotation = function(r) o.rot = r end
+  o.type = kind
+  o.getGMNotes = function() return o.data and o.data.GMNotes or "" end
+  o.setLock = function(v) o.locked = v end
+  o.setPositionSmooth = function(p) o.setPosition(p) end
   _objects[o.guid] = o
   return o
+end
+function getObjects()
+  local out = {}
+  for _, o in pairs(_objects) do table.insert(out, o) end
+  return out
+end
+_grouped = 0
+function group(list) _grouped = _grouped + 1 end
+_timers = {}
+function flushTimers()
+  while #_timers > 0 do
+    local f = table.remove(_timers, 1)
+    f()
+  end
 end
 _dealt = {}
 _spawned = {}
@@ -93,11 +111,54 @@ function getObjectsWithTag(tag)
   return out
 end
 function getObjectFromGUID(g) return _objects[g] end
-Wait = {frames = function(f) f() end, condition = function(f) f() end}
+Wait = {frames = function(f) f() end, condition = function(f) f() end,
+        time = function(f) table.insert(_timers, f) end}
 
+_hands = {}
+function handPos(color)
+  return Board.seatToWorld(color, 0, Data.layout.hand.z, 1)
+end
 Player = {}
 for i, c in ipairs({"White", "Red", "Yellow", "Green", "Blue", "Purple"}) do
-  Player[c] = {seated = i <= 4, steam_name = "Игрок" .. i, color = c}
+  Player[c] = {seated = i <= 4, steam_name = "Игрок" .. i, color = c,
+    getHandObjects = function() return _hands[c] or {} end,
+    getHandTransform = function()
+      local p = handPos(c)
+      return {position = {x = p[1], y = p[2], z = p[3]}, rotation = {0, 0, 0}}
+    end}
+end
+-- Карта id в руке игрока
+function makeCard(id, color)
+  return spawnObjectData({data = Cards.cardData(id, handPos(color), 0, false)})
+end
+-- Первая карта колоды нужного типа и вида (duration)
+function findCard(cardType, duration)
+  for _, c in ipairs(Data.cards) do
+    if c.type == cardType and (not duration or c.duration == duration) and not c.out_of_turn
+       and Util.int(c.cost) > 0 then return c.id end
+  end
+end
+-- Игрок вытаскивает карту из руки и кладёт в точку места (x, z) места seatColor
+function playCard(color, card, seatColor, x, z)
+  card.held_by_color = color
+  onObjectPickUp(color, card)
+  card.pos = (function() local p = Board.seatToWorld(seatColor, x, z, 1) return {x = p[1], y = p[2], z = p[3]} end)()
+  card.held_by_color = nil
+  onObjectDrop(color, card)
+end
+function playToCenter(color, card, zoneId)
+  card.held_by_color = color
+  onObjectPickUp(color, card)
+  local p = Board.centerZonePos(zoneId, 1)
+  card.pos = {x = p[1], y = p[2], z = p[3]}
+  card.held_by_color = nil
+  onObjectDrop(color, card)
+end
+function dlg(color, i) vvDlgBtn(makePlayer(color), nil, "dlg_" .. color .. "_" .. i) end
+function dlgButtons(color)
+  local n = 0
+  for i = 1, UIx.DLG_MAX do if _ui.attrs["dlg_" .. color .. "_" .. i .. ".active"] == "true" then n = n + 1 end end
+  return n
 end
 function baseOf(color, rid)
   for guid, info in pairs(S.token_bases) do
@@ -183,6 +244,127 @@ def tab_body(lua, title):
         if t["title"] == title:
             return t["body"]
     return None
+
+
+def last_logs(g, n=6):
+    return list(to_py(g.S.log_public))[-n:]
+
+
+def test_turns(lua, g):
+    print("Начало первого хода")
+    check(g.S.current is None, "до раздачи ход не начат")
+    lua.execute("flushTimers()")
+    first = g.S.current
+    check(first in ("White", "Red", "Yellow"), f"первый игрок выбран: {first}")
+    check(g.S.round == 1 and g.S.turn == 1, "круг 1, ход 1")
+    check(any("Первым ходит" in l for l in last_logs(g, 20)), "в логе — кто ходит первым")
+    check(to_py(lua.eval("_dealt"))[first] == 7, "первый игрок добрал 1 карту (6 + 1)")
+    check(g._ui["values"]["vvTurnText"].startswith("Круг 1 · Ходит:"), "панель хода показывает, кто ходит")
+    check(g._ui["attrs"]["vvEndTurn.visibility"] == first, "кнопка «Ход окончен» видна только ходящему")
+    check(list(to_py(lua.eval("Turn.order()"))) == ["Yellow", "Red", "White"], "ход по часовой: Белый → Жёлтый → Красный")
+
+    print("Доход в начале хода")
+    a0, i0 = g.Res.get("White", "army"), g.Res.get("White", "influence")
+    lua.execute('S.first = "Red"; Turn.begin("White")')
+    pc = g.Patrons.count("White")   # после дохода сферы: жетоны считаются уже с ним
+    check(g.Res.get("White", "army") == a0 + 1, "сфера «Казармы» дала Генералу +1 армии")
+    check(g.Res.get("White", "influence") == i0 + pc, f"жетоны Покровителей: +{pc} Влияния")
+    check(any("сфера «Казармы»" in l for l in last_logs(g, 10)), "доход сферы записан в лог")
+    lua.execute('S.zero_price = true; S.players.Yellow.res.people = 0; S.players.Yellow.res.army = 0')
+    yi = g.Res.get("Yellow", "influence")
+    ypc = g.Patrons.count("Yellow")
+    lua.execute('Turn.begin("Yellow")')
+    check(g.Res.get("Yellow", "influence") == max(0, yi + ypc - 2), "«Цена нуля»: −1 Влияния за каждую Склонность на нуле")
+    check(any("Цена нуля" in l for l in last_logs(g, 10)), "«Цена нуля» в логе")
+    lua.execute('S.zero_price = false')
+
+    print("Ход окончен")
+    lua.execute('_hands.Yellow = {}; for i = 1, 8 do table.insert(_hands.Yellow, {type = "Card"}) end')
+    lua.execute('vvEndTurnBtn(makePlayer("Red"))')
+    check(g.S.current == "Yellow", "чужой игрок закончить ход не может")
+    lua.execute('vvEndTurnBtn(makePlayer("Yellow"))')
+    check(g.S.current == "Yellow", "на руке 8 карт — ход не передаётся")
+    check(any("Сбросьте" in c or "Перетащите ещё 1" in c for c in to_py(lua.eval("_chat"))[-2:]), "игрок видит, сколько сбросить")
+    lua.execute('table.remove(_hands.Yellow)')
+    lua.execute('vvEndTurnBtn(makePlayer("Yellow"))')
+    check(g.S.current == "Red", "7 карт — ход перешёл к следующему по часовой (Красному)")
+    lua.execute('vvSkipBtn(makePlayer("Yellow", false))')
+    check(g.S.current == "Red", "передать ход за другого может только хозяин стола")
+    lua.execute('vvSkipBtn(makePlayer("White", true))')
+    check(g.S.current == "White", "хозяин передал ход за Красного")
+
+    print("Оплата карт")
+    lua.execute('S.players.White.res.influence = 10; S.players.White.res.army = 10; S.players.White.res.wealth = 0')
+    mil = lua.eval('findCard("Военное", "permanent")')
+    lua.execute(f'card1 = makeCard("{mil}", "White"); playCard("White", card1, "White", 2, 10)')
+    check(g._ui["attrs"]["dlg_White.active"] == "true", "вытащил карту на стол — открылось окно оплаты")
+    check(lua.eval('dlgButtons("White")') == 3, "своё сословие: Влияние, армия или отмена")
+    check(lua.eval('card1.locked') == True, "пока идёт оплата, карта закреплена")
+    lua.execute('dlg("White", 2)')
+    cost = lua.eval(f'Data.card["{mil}"].cost')
+    check(g.Res.get("White", "army") == 10 - cost, f"оплачено армией: 10 → {10 - cost}")
+    check(g._ui["attrs"]["dlg_White.active"] == "false", "окно закрылось")
+    check(lua.eval('S.permanents[card1.getGUID()] ~= nil'), "постоянная карта учтена за автором")
+    check(any("разыгрывает" in l and "платит" in l for l in last_logs(g, 3)), "розыгрыш и оплата в логе")
+
+    church = lua.eval('findCard("Церковное", "instant")')
+    lua.execute(f'card2 = makeCard("{church}", "White"); playCard("White", card2, "White", 2, 10)')
+    check(lua.eval('dlgButtons("White")') == 2, "чужое сословие: только Влияние (и отмена)")
+    i1 = g.Res.get("White", "influence")
+    lua.execute('dlg("White", 2)')
+    check(g.Res.get("White", "influence") == i1, "отмена — ничего не списано")
+    hp = lua.eval('Play.handAt(card2.getPosition())')
+    check(hp == "White", "после отмены карта вернулась в руку")
+    lua.execute('playCard("White", card2, "White", 2, 10); dlg("White", 1); flushTimers()')
+    check(lua.eval('Piles.inCenter("discard", card2.getPosition())'), "разовая карта после оплаты ушла в сброс")
+
+    fin = lua.eval('findCard("Финансовое", "instant")')
+    opts = list(to_py(lua.eval(f'Pay.options("White", Data.card["{fin}"])')))
+    check(opts == ["wealth"], f"финансовая карта для Генерала — только Богатство: {opts}")
+    opts = list(to_py(lua.eval(f'Pay.options("Red", Data.card["{fin}"])')))
+    check(opts == ["influence", "wealth"], "Патриций платит за финансовую Влиянием или Богатством")
+    lua.execute('S.winner = "White"')
+    opts = list(to_py(lua.eval(f'Pay.options("White", Data.card["{church}"])')))
+    check(opts == ["influence", "church"], "Победитель платит за карту сословия Влиянием или Склонностью")
+    lua.execute('S.winner = nil')
+    lua.execute(f'card3 = makeCard("{fin}", "White"); playCard("White", card3, "White", 2, 10)')
+    check(g._ui["attrs"]["dlg_White.active"] == "false" and lua.eval('Play.handAt(card3.getPosition())') == "White",
+          "Богатства 0 — окно не открылось, карта вернулась в руку")
+    check(any("Не хватает" in c for c in to_py(lua.eval("_chat"))[-2:]), "сообщение «Не хватает ресурсов»")
+
+    lua.execute(f'card4 = makeCard("{church}", "Red"); playCard("Red", card4, "Red", 2, 10)')
+    check(lua.eval('Play.handAt(card4.getPosition())') == "Red", "не в свой ход карту сыграть нельзя")
+    win = lua.eval('findCard("Победитель")')
+    lua.execute(f'card5 = makeCard("{win}", "White"); playCard("White", card5, "White", 2, 10)')
+    check(lua.eval('Play.handAt(card5.getPosition())') == "White", "карту Победителя без трона не сыграть")
+
+    print("Лимит постоянных карт")
+    lua.execute(f'card6 = makeCard("{mil}", "White"); playCard("White", card6, "White", 0, 10); dlg("White", 1)')
+    check(len(to_py(lua.eval('Play.permanentsOf("White")'))) == 2, "две постоянные карты — лимит не превышен")
+    lua.execute(f'card7 = makeCard("{mil}", "White"); playCard("White", card7, "White", -2, 10); dlg("White", 1)')
+    check(g._ui["attrs"]["dlg_White.active"] == "true", "третья постоянная — спрашивает, какую старую убрать")
+    lua.execute('dlg("White", 1)')
+    check(lua.eval('Piles.inCenter("discard", card1.getPosition())'), "выбранная старая карта ушла в сброс")
+    check(len(to_py(lua.eval('Play.permanentsOf("White")'))) == 2, "постоянных карт снова 2")
+    check(any("лимит" in l for l in last_logs(g, 3)), "вытеснение записано в лог")
+
+    print("Сферы и сброс")
+    lua.execute('sph = makeCard("kazarmy", "White"); playCard("White", sph, "White", 0, 6)')
+    check(lua.eval('Play.handAt(sph.getPosition())') == "White", "вторые «Казармы» не кладутся — одна сфера каждого вида")
+    other = lua.eval('(function() for _, c in ipairs(Data.cards) do if c.category == "sphere" and c.id ~= "kazarmy" and c.id ~= "cerkvi" then return c.id end end end)()')
+    lua.execute(f'sph2 = makeCard("{other}", "White"); playCard("White", sph2, "White", -3, 2)')
+    check(lua.eval('Tokens.inField("White", sph2.getPosition()) and Play.handAt(sph2.getPosition()) == nil'),
+          "новая сфера легла перед игроком бесплатно")
+    check(len(to_py(lua.eval('Turn.spheres("White")'))) == 2, "у Генерала теперь 2 сферы")
+    lua.execute(f'card8 = makeCard("{church}", "White"); playToCenter("White", card8, "discard")')
+    check(any("сбрасывает" in l for l in last_logs(g, 2)), "карта, брошенная в «Сброс», — просто сброс")
+
+    print("Перезагрузка во время оплаты")
+    lua.execute(f'card9 = makeCard("{mil}", "White"); playCard("White", card9, "White", 2, 10)')
+    check(g.S.pending["White"] is not None, "оплата ждёт ответа")
+    lua.execute('Play.restore()')
+    check(g.S.pending["White"] is None and lua.eval('Play.handAt(card9.getPosition())') == "White",
+          "после загрузки незаконченный розыгрыш отменён, карта в руке")
 
 
 def main():
@@ -359,6 +541,8 @@ def main():
     check(holder("aristocracy") == "Red", "жетон Победителя уходит следующему по Склонности")
     lua.execute('S.winner = nil')
 
+    test_turns(lua, g)
+
     print("Лог")
     body = tab_body(lua, "Лог партии")
     check(body and body.startswith("Партия «Горе Побеждённым»"), "общий лог в блокноте начинается с шапки")
@@ -367,9 +551,12 @@ def main():
 
     print("Сохранение и загрузка")
     saved = g.onSave()
+    rw = g.Res.get("Red", "wealth")
     lua2 = new_lua()
     lua2.globals().onLoad(saved)
-    check(lua2.globals().Res.get("Red", "wealth") == 7, "после перезагрузки Богатство Патриция = 7")
+    check(lua2.globals().Res.get("Red", "wealth") == rw, f"после перезагрузки Богатство Патриция = {rw}")
+    check(lua2.globals().S.current == g.S.current and lua2.globals().S.round == g.S.round,
+          "после перезагрузки тот же ход и круг")
     # та же игра перезагружена: предметы на месте, а кнопки игра не хранит
     lua.execute("for _, o in pairs(_objects) do o.buttons = {} end")
     g.onLoad(saved)

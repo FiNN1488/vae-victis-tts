@@ -95,6 +95,7 @@ function Setup.writeHeader()
   Log.header("Игроки по кругу: " .. table.concat(who, ", ") .. ".")
   Log.header(string.format("Старт: у каждого по %d каждого ресурса и ещё +%d к ресурсу своего класса; на руку по %d карт.",
     Util.int(R.start_each), Util.int(R.start_class_bonus), Util.int(R.start_hand)))
+  Log.header("Вариант «Цена нуля»: " .. (S.zero_price and "включён" or "выключен") .. ".")
   Log.header("")
 end
 
@@ -146,8 +147,24 @@ function Setup.spawnTable()
       end
       Log.add(string.format("Колода перетасована (%d карт), каждому роздано по %d.",
         #ids, Util.int(Data.rules.start_hand)))
+      -- карты долетят до рук — и начинается первый ход
+      Wait.time(Turn.startGame, 2)
     end, 10)
   end)
+end
+
+-- Переключатель варианта «Цена нуля» (только до начала партии)
+function Setup.toggleZeroPrice(player)
+  if not player.host then
+    Seats.tell(player, "Менять варианты правил может только хозяин стола.")
+    return
+  end
+  if S.started then
+    Seats.tell(player, "Партия уже идёт — вариант правил не меняется.")
+    return
+  end
+  S.zero_price = not S.zero_price
+  UIx.refreshHost()
 end
 
 function Setup.finish(player)
@@ -162,6 +179,7 @@ function Setup.finish(player)
   if not S.ended then
     S.ended = true
     Log.add("Партия окончена.")
+    UIx.refreshTurn()
   end
   Log.exportFull()
   broadcastToAll("Полный лог открыт: блокнот (Notebook) → вкладка «" .. Log.TAB_FULL .. "».", {0.83, 0.69, 0.22})

@@ -16,11 +16,14 @@ function onLoad(saved)
   S.token_stacks = S.token_stacks or {}
   S.patrons = S.patrons or {}
   S.token_zones = S.token_zones or {}
+  S.pending = S.pending or {}
+  S.permanents = S.permanents or {}
 
   Board.drawLines()
   Board.build(false)
   UIx.build()
   Tokens.restore()
+  Play.restore()
   Log.refreshNotebook()
 end
 
@@ -38,13 +41,28 @@ end
 -- Обработчики кнопок интерфейса (имена указаны в XML, см. engine/ui.lua)
 ---------------------------------------------------------------------------
 
--- Живые жетоны: взяли и положили рукой (engine/tokens.lua)
+-- Живые жетоны (engine/tokens.lua) и карты, вытащенные из руки (engine/play.lua)
 function onObjectPickUp(playerColor, obj)
-  if S and S.started then Tokens.onPickUp(playerColor, obj) end
+  if not (S and S.started and not S.ended) then return end
+  Tokens.onPickUp(playerColor, obj)
+  Play.onPickUp(playerColor, obj)
 end
 
 function onObjectDrop(playerColor, obj)
-  if S and S.started then Tokens.onDrop(playerColor, obj) end
+  if not (S and S.started and not S.ended) then return end
+  Tokens.onDrop(playerColor, obj)
+  Play.onDrop(playerColor, obj)
+end
+
+-- Ход (engine/turn.lua) и окна вопросов (engine/ui.lua)
+function vvEndTurnBtn(player) Turn.finish(player, false) end
+function vvSkipBtn(player) Turn.finish(player, true) end
+function vvZeroBtn(player) Setup.toggleZeroPrice(player) end
+
+-- id вида dlg_<цвет>_<номер кнопки>
+function vvDlgBtn(player, value, id)
+  local color, i = id:match("^dlg_(%a+)_(%d+)$")
+  if color then UIx.answer(player, color, tonumber(i)) end
 end
 
 -- Кнопки на подставках жетонов (engine/tokens.lua)

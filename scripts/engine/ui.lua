@@ -103,16 +103,106 @@ local function summaryPanel()
 end
 
 -- Кнопки ведущего: видны всем, но нажать может только хозяин стола
+function UIx.zeroLabel()
+  return "«Цена нуля»: " .. (S.zero_price and "вкл" or "выкл")
+end
+
 local function hostPanel()
-  return [[
-<Panel id="vvHost" rectAlignment="UpperRight" offsetXY="-12 -12" width="200" height="140"
+  return string.format([[
+<Panel id="vvHost" rectAlignment="UpperRight" offsetXY="-12 -12" width="210" height="230"
        color="rgba(0.10,0.08,0.06,0.85)">
   <VerticalLayout padding="6 6 6 6" spacing="4">
     <Button id="vvStart" onClick="vvStartBtn" fontSize="15">Начать партию</Button>
+    <Button id="vvZero" onClick="vvZeroBtn" fontSize="14" tooltip="Вариант правил: в начале хода −1 Влияния за каждую Склонность на нуле. Включается до начала партии.">%s</Button>
+    <Button id="vvSkip" onClick="vvSkipBtn" fontSize="14" tooltip="Если игрок отошёл: закончить ход за него">Передать ход</Button>
     <Button id="vvEnd" onClick="vvEndBtn" fontSize="15">Конец партии</Button>
     <Button id="vvRebuild" onClick="vvRebuildBtn" fontSize="13">Перерисовать стол</Button>
   </VerticalLayout>
-</Panel>]]
+</Panel>]], esc(UIx.zeroLabel()))
+end
+
+function UIx.refreshHost()
+  UI.setValue("vvZero", UIx.zeroLabel())
+end
+
+---------------------------------------------------------------------------
+-- Чей ход и кнопка «Ход окончен» (видна только тому, кто ходит)
+---------------------------------------------------------------------------
+function UIx.turnText()
+  if not (S.started and not S.ended and S.current) then return "" end
+  return string.format("Круг %d · Ходит: %s", Util.int(S.round), Log.who(S.current))
+end
+
+local function turnActive()
+  return S.started and not S.ended and S.current ~= nil
+end
+
+local function turnPanel()
+  return string.format([[
+<Panel id="vvTurn" active="%s" rectAlignment="UpperCenter" offsetXY="0 -90" width="520" height="84"
+       color="rgba(0.10,0.08,0.06,0.88)" outline="#d4af37" outlineSize="1 1">
+  <VerticalLayout padding="8 8 6 6" spacing="4">
+    <Text id="vvTurnText" fontSize="18" fontStyle="Bold" color="#d4af37">%s</Text>
+    <Button id="vvEndTurn" onClick="vvEndTurnBtn" visibility="%s" fontSize="16" preferredHeight="34">Ход окончен</Button>
+  </VerticalLayout>
+</Panel>]], tostring(turnActive()), esc(UIx.turnText()), S.current or "Black")
+end
+
+function UIx.refreshTurn()
+  UI.setAttribute("vvTurn", "active", tostring(turnActive()))
+  UI.setValue("vvTurnText", UIx.turnText())
+  if S.current then UI.setAttribute("vvEndTurn", "visibility", S.current) end
+end
+
+---------------------------------------------------------------------------
+-- Окно вопроса игроку (оплата, выбор карты). Видно только этому игроку.
+-- Ответ приходит в callback номером выбранной кнопки.
+---------------------------------------------------------------------------
+UIx.DLG_MAX = 7
+local dialogs = {}   -- [цвет] = callback (окна не переживают перезагрузку)
+
+local function dialogPanel(color)
+  local btns = {}
+  for i = 1, UIx.DLG_MAX do
+    table.insert(btns, string.format(
+      '<Button id="dlg_%s_%d" onClick="vvDlgBtn" active="false" fontSize="15" preferredHeight="34"> </Button>', color, i))
+  end
+  return string.format([[
+<Panel id="dlg_%s" visibility="%s" active="false" rectAlignment="LowerCenter" offsetXY="0 300"
+       width="580" height="200" color="rgba(0.10,0.08,0.06,0.95)" outline="#d4af37" outlineSize="2 2">
+  <VerticalLayout padding="12 12 10 10" spacing="6" childForceExpandHeight="false">
+    <Text id="dlgt_%s" fontSize="17" color="#d4af37" preferredHeight="48"> </Text>
+    %s
+  </VerticalLayout>
+</Panel>]], color, color, color, table.concat(btns, "\n    "))
+end
+
+function UIx.ask(color, title, options, callback)
+  dialogs[color] = callback
+  UI.setValue("dlgt_" .. color, title)
+  for i = 1, UIx.DLG_MAX do
+    local id = "dlg_" .. color .. "_" .. i
+    UI.setAttribute(id, "active", tostring(options[i] ~= nil))
+    if options[i] then UI.setValue(id, options[i]) end
+  end
+  UI.setAttribute("dlg_" .. color, "height", tostring(80 + 40 * math.min(#options, UIx.DLG_MAX)))
+  UI.setAttribute("dlg_" .. color, "active", "true")
+end
+
+function UIx.closeDialog(color)
+  dialogs[color] = nil
+  UI.setAttribute("dlg_" .. color, "active", "false")
+end
+
+function UIx.answer(player, color, i)
+  if player.color ~= color then return end
+  local cb = dialogs[color]
+  if not cb then
+    UIx.closeDialog(color)
+    return
+  end
+  UIx.closeDialog(color)
+  cb(i)
 end
 
 function UIx.xml()
@@ -120,7 +210,11 @@ function UIx.xml()
     .. '<Button colors="#3a2e22|#5a4632|#2b2118|#222222" textColor="#e6dcc8"/></Defaults>'}
   table.insert(parts, summaryPanel())
   table.insert(parts, hostPanel())
-  for _, s in ipairs(Data.seats) do table.insert(parts, playerPanel(s.color)) end
+  table.insert(parts, turnPanel())
+  for _, s in ipairs(Data.seats) do
+    table.insert(parts, playerPanel(s.color))
+    table.insert(parts, dialogPanel(s.color))
+  end
   return table.concat(parts, "\n")
 end
 
@@ -157,4 +251,5 @@ end
 function UIx.refreshAll()
   for _, s in ipairs(Data.seats) do UIx.refreshPlayer(s.color) end
   UIx.refreshSummary()
+  UIx.refreshTurn()
 end
