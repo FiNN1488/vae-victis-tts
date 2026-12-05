@@ -24,6 +24,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 CARDS = ROOT / "data" / "cards.json"
+CLASSES = ROOT / "data" / "classes.json"
+RESOURCES = ROOT / "data" / "resources.json"
+RULES = ROOT / "data" / "rules.json"
 OUTDIR = ROOT / "assets" / "cards"
 BACKDIR = OUTDIR / "backs"
 SHEETDIR = OUTDIR / "sheets"
@@ -222,7 +225,34 @@ SHEETS = [
     ("spheres", lambda c: c["category"] == "sphere",                  "back_deck"),
     ("class",   lambda c: c["category"] == "class",                   "back_class"),
     ("law",     lambda c: c["category"] == "law",                     "back_law"),
+    ("portraits", lambda c: c["category"] == "portrait",              "back_class"),
 ]
+
+
+def portrait_cards(all_cards):
+    """Портреты классов — карты-памятки из classes.json, resources.json и
+    cards.json (стартовая сфера, классовые карты). В cards.json не пишутся."""
+    classes = json.loads(CLASSES.read_text(encoding="utf-8"))["classes"]
+    res = {r["id"]: r for r in json.loads(RESOURCES.read_text(encoding="utf-8"))["resources"]}
+    threshold = json.loads(RULES.read_text(encoding="utf-8"))["throne_threshold"]
+    out = []
+    for cl in classes:
+        sphere = next((c["name"] for c in all_cards
+                       if c["category"] == "sphere" and c.get("starter_class") == cl["name"]), "—")
+        own = [c for c in all_cards if c["category"] == "class" and c.get("owner_class") == cl["name"]]
+        cards_txt = ", ".join(c["name"] + (f" ×{c['set_copies']}" if c["set_copies"] > 1 else "")
+                              for c in own) or "—"
+        rname = res[cl["resource"]]["name"]
+        out.append({
+            "id": f"portrait-{cl['id']}", "name": cl["name"], "type": "Портрет класса",
+            "category": "portrait", "cost": 0, "short_label": "", "out_of_turn": False,
+            "border_color": cl["color"], "mechanic": "",
+            "text": (f"Опора: {rname}.\n"
+                     f"Путь к трону: {rname} {threshold}+.\n"
+                     f"Стартовая сфера: {sphere}.\n"
+                     f"Классовые карты: {cards_txt}."),
+        })
+    return out
 
 
 def build_sheet(name, cards, back_name, card_imgs, back_imgs):
@@ -251,6 +281,7 @@ def build_sheet(name, cards, back_name, card_imgs, back_imgs):
 def main():
     data = json.loads(CARDS.read_text(encoding="utf-8"))
     all_cards = data["cards"]
+    all_cards = all_cards + portrait_cards(all_cards)
     wanted = set(sys.argv[1:])
     cards = [c for c in all_cards if c["id"] in wanted] if wanted else all_cards
 
