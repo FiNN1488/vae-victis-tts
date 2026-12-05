@@ -643,6 +643,15 @@ def main():
         check(False, f"XML интерфейса битый: {e}")
     check('visibility="Red"' in xml, "панель выбора класса Красного видна только Красному")
 
+    print("Пересесть")
+    lua.execute('_moved = nil; _hp = makePlayer("White", true); _hp.changeColor = function(c) _moved = c end')
+    lua.execute('vvSeatBtn(makePlayer("Red", false))')
+    check(g._moved is None, "не хозяин кнопкой не пересаживается")
+    lua.execute('vvSeatBtn(_hp)')
+    lua.execute('vvDlgBtn(_hp, nil, "dlg_White_1")')
+    check(g._moved == "Blue" or g._moved == "Purple", f"хозяин пересел на свободное место ({g._moved})")
+    check("vvSeat" in xml, "кнопка «Пересесть» есть на панели")
+
     print("Выбор классов")
     lua.execute('vvClassBtn(makePlayer("White"), nil, "c_White_general")')
     lua.execute('vvClassBtn(makePlayer("Red"), nil, "c_Red_patrician")')

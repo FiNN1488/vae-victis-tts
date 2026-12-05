@@ -31,3 +31,30 @@ function Seats.tell(player, text)
     broadcastToAll(text, {1, 0.85, 0.6})
   end
 end
+
+-- Кнопка «Пересесть» (только хозяин стола): список свободных мест,
+-- выбранное — Player.changeColor. Удобно, чтобы проверять игру одному за всех.
+function Seats.changeSeat(player)
+  if not player.host then
+    Seats.tell(player, "Пересаживаться кнопкой может только хозяин стола.")
+    return
+  end
+  local free, names = {}, {}
+  for _, s in ipairs(Data.seats) do
+    local pl = Player[s.color]
+    if s.color ~= player.color and not (pl and pl.seated) then
+      table.insert(free, s.color)
+      table.insert(names, s.name)
+    end
+  end
+  if #free == 0 then
+    Seats.tell(player, "Свободных мест нет.")
+    return
+  end
+  table.insert(names, "Отмена")
+  local from = player.color
+  UIx.ask(from, "На какое место пересесть?", names, function(i)
+    local to = free[i]
+    if to then player.changeColor(to) end
+  end)
+end

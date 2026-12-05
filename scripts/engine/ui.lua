@@ -102,19 +102,22 @@ local function summaryPanel()
 </Panel>]], width, UIx.summaryHeight(), table.concat(rows, "\n"))
 end
 
--- Кнопки ведущего: видны всем, но нажать может только хозяин стола
+-- Кнопки ведущего: видны всем, но нажать может только хозяин стола.
+-- Панель стоит справа посередине: правый верхний угол занимает список игроков TTS
+-- (там меню «Изменить цвет») — раньше панель его закрывала.
 function UIx.zeroLabel()
   return "«Цена нуля»: " .. (S.zero_price and "вкл" or "выкл")
 end
 
 local function hostPanel()
   return string.format([[
-<Panel id="vvHost" rectAlignment="UpperRight" offsetXY="-12 -12" width="210" height="230"
+<Panel id="vvHost" rectAlignment="MiddleRight" offsetXY="-12 80" width="210" height="270"
        color="rgba(0.10,0.08,0.06,0.85)">
   <VerticalLayout padding="6 6 6 6" spacing="4">
     <Button id="vvStart" onClick="vvStartBtn" fontSize="15">Начать партию</Button>
     <Button id="vvZero" onClick="vvZeroBtn" fontSize="14" tooltip="Вариант правил: в начале хода −1 Влияния за каждую Склонность на нуле. Включается до начала партии.">%s</Button>
     <Button id="vvSkip" onClick="vvSkipBtn" fontSize="14" tooltip="Если игрок отошёл: закончить ход за него">Передать ход</Button>
+    <Button id="vvSeat" onClick="vvSeatBtn" fontSize="14" tooltip="Пересесть на свободное место — удобно проверять игру за нескольких игроков">Пересесть</Button>
     <Button id="vvEnd" onClick="vvEndBtn" fontSize="15">Конец партии</Button>
     <Button id="vvRebuild" onClick="vvRebuildBtn" fontSize="13">Перерисовать стол</Button>
   </VerticalLayout>
