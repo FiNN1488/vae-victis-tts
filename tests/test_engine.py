@@ -240,20 +240,25 @@ def main():
     check(len(bases) == 3 * 6, f"у каждого игрока 6 подставок ({len(bases)})")
     st = lua.eval('stackOf("White", "army")')
     check(st is not None and st.data["Number"] == 6, "у Генерала столбик армии из 6 жетонов")
-    hidden = to_py(lua.eval('stackOf("Red", "wealth").hidden'))
-    check("White" in hidden and "Red" not in hidden and "Grey" in hidden,
-          "Богатство Патриция скрыто от всех, кроме него самого")
-    check(not to_py(lua.eval('stackOf("Red", "army").hidden')), "Склонности видны всем")
-    check(to_py(lua.eval('baseOf("Red", "influence").hidden')) is not None
-          and "Yellow" in to_py(lua.eval('baseOf("Red", "influence").hidden')),
-          "подставка Влияния тоже скрыта от чужих")
+    zone = lua.eval('getObjectFromGUID(S.token_zones.Red_wealth)')
+    check(zone is not None and zone.data["FogColor"] == "Red" and zone.data["Name"] == "FogOfWarTrigger",
+          "над Богатством Патриция скрытая зона его цвета")
+    check(lua.eval('S.token_zones.Red_influence') is not None, "над Влиянием тоже скрытая зона")
+    check(lua.eval('S.token_zones.Red_army') is None, "над Склонностями зон нет — видны всем")
+    check(lua.eval('stackOf("White", "army").data.Locked') == True, "столбик закреплён (снимать по одному)")
+    lua.execute('S.players.White.res.church = 1; Tokens.respawnStack("White", "church")')
+    check(lua.eval('stackOf("White", "church").data.Locked') == False, "одиночный жетон не закреплён — его можно взять")
+    lua.execute('S.players.White.res.church = 3; Tokens.respawnStack("White", "church")')
+    lua.execute('S.winner = "Red"; Tokens.syncZone("Red", "wealth")')
+    check(lua.eval('S.token_zones.Red_wealth') is None, "у Победителя зона над Богатством убирается")
+    lua.execute('S.winner = nil; Tokens.syncZone("Red", "wealth")')
+    check(lua.eval('S.token_zones.Red_wealth') is not None, "трон потерян — зона возвращается")
 
     print("Ручная правка ресурсов")
     lua.execute('click("Red", "wealth", 1)')
     check(g.Res.get("Red", "wealth") == 7, "Богатство Патриция 6→7")
     check(lua.eval('stackOf("Red", "wealth")').data["Number"] == 7, "столбик Богатства пересоздан: 7 жетонов")
     check(lua.eval('baseOf("Red", "wealth").buttons[1].label') == "Богатство 7", "подпись на подставке: «Богатство 7»")
-    check("White" in to_py(lua.eval('stackOf("Red", "wealth").hidden')), "новый столбик тоже скрыт")
     pub = list(to_py(g.S.log_public))[-1]
     full = list(to_py(g.S.log_full))[-1]
     check("+1" in pub and "7" not in pub, f"общий лог не выдаёт остаток: «{pub}»")

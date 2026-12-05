@@ -1,7 +1,7 @@
 -- Ресурсы на столе — столбики жетонов перед каждым игроком (ТЗ 6.2).
 -- Под каждым столбиком подставка с подписью «армия 6» и кнопками − и +.
--- Влияние и Богатство (подставка и столбик) видны только владельцу;
--- Богатство Победителя видно всем, пока он на троне.
+-- Влияние и Богатство стоят в «скрытой зоне» TTS цвета владельца:
+-- всё внутри неё видит только он. У Победителя зона Богатства убирается.
 -- Числа хранит Res; столбик показывает их и пересоздаётся при изменении.
 -- Жетоны живые: игрок берёт свои жетоны рукой и кладёт
 --   в рамки своего поля — ничего не меняется, жетоны лежат там и остаются его;
@@ -31,8 +31,8 @@ local BTN = {
   plus  = {pos = {-1.12, 0.2, 0.16}, w = 420, h = 420, font = 380},
 }
 
-local SPECTATORS = {"Grey", "Black"}
-local PLATE_HALF = {1.25, 0.85}  -- полуширина и полуглубина подставки (с запасом) в координатах места
+local PLATE_HALF = {1.25, 0.85}
+local ZONE_SIZE = {2.5, 4.0, 1.7}  -- скрытая зона над подставкой: ширина, высота, глубина  -- полуширина и полуглубина подставки (с запасом) в координатах места
 
 local function key(color, rid) return color .. "_" .. rid end
 
@@ -40,17 +40,6 @@ local function key(color, rid) return color .. "_" .. rid end
 function Tokens.pos(color, i, lift, dz)
   local t = Data.layout.tokens
   return Board.seatToWorld(color, t.x0 + (i - 1) * t.step, t.z + (dz or 0), lift or 0)
-end
-
--- Кому не показывать предмет
-function Tokens.hiddenFrom(color, rid)
-  if Res.visibleToAll(color, rid) then return {} end
-  local out = {}
-  for _, s in ipairs(Data.seats) do
-    if s.color ~= color then table.insert(out, s.color) end
-  end
-  for _, c in ipairs(SPECTATORS) do table.insert(out, c) end
-  return out
 end
 
 local function img(name) return Data.tokens[name] end
@@ -78,7 +67,9 @@ local function stackData(color, rid, i, n)
     Transform = {posX = p[1], posY = p[2], posZ = p[3], rotX = 0, rotY = Board.seatRot(color), rotZ = 0,
                  scaleX = STACK_SCALE[1], scaleY = STACK_SCALE[2], scaleZ = STACK_SCALE[3]},
     Nickname = Data.res[rid].name .. ": " .. n,
-    Locked = true,
+    -- с закреплённого столбика TTS даёт снимать жетоны по одному сверху;
+    -- одиночный закреплённый жетон взять нельзя, поэтому его не закрепляем
+    Locked = n > 1,
     CustomImage = {ImageURL = img(rid), ImageSecondaryURL = "", ImageScalar = 1, WidthScale = 0,
                    CustomToken = {Thickness = THICKNESS, MergeDistancePixels = 15, StandUp = false, Stackable = true}},
     -- метка ресурса переходит и на жетоны, снятые со столбика рукой
@@ -189,7 +180,6 @@ function Tokens.respawnStack(color, rid)
   local i = Tokens.index(rid)
   Cards.spawn(stackData(color, rid, i, n), function(o)
     S.token_stacks[k] = o.getGUID()
-    o.setInvisibleTo(Tokens.hiddenFrom(color, rid))
   end)
 end
 
@@ -207,8 +197,8 @@ function Tokens.build(color)
     Cards.spawn(baseData(color, rid, i), function(o)
       S.token_bases[o.getGUID()] = {color = color, rid = rid}
       Tokens.addButtons(o, color, rid)
-      o.setInvisibleTo(Tokens.hiddenFrom(color, rid))
     end)
+    Tokens.syncZone(color, rid)
     Tokens.respawnStack(color, rid)
   end
 end
@@ -225,31 +215,38 @@ function Tokens.refresh(color, rid)
   local base = baseOf(color, rid)
   if base then
     base.editButton({index = 0, label = labelText(color, rid)})
-    base.setInvisibleTo(Tokens.hiddenFrom(color, rid))
   end
+  Tokens.syncZone(color, rid)
   Tokens.respawnStack(color, rid)
 end
 
--- После загрузки: кнопки и скрытие не сохраняются игрой — вернуть их
+-- После загрузки: кнопки игра не сохраняет — создать заново
 function Tokens.restore()
   for guid, info in pairs(S.token_bases) do
     local o = getObj(guid)
-    if o then
-      Tokens.addButtons(o, info.color, info.rid)
-      o.setInvisibleTo(Tokens.hiddenFrom(info.color, info.rid))
-    end
+    if o then Tokens.addButtons(o, info.color, info.rid) end
   end
-  for k, guid in pairs(S.token_stacks) do
-    local o = getObj(guid)
-    local color, rid = k:match("^(%a+)_(%a+)$")
-    if o and color then o.setInvisibleTo(Tokens.hiddenFrom(color, rid)) end
-  end
-  -- жетоны россыпью на полях: скрытие тоже не сохраняется
-  for _, r in ipairs(Data.resources) do
-    for _, o in ipairs(getObjectsWithTag("vv_res_" .. r.id)) do
-      local owner = Tokens.fieldAt(o.getPosition())
-      if owner then o.setInvisibleTo(Tokens.hiddenFrom(owner, r.id)) end
-    end
+end
+
+-- Скрытая зона над подставкой скрытого ресурса: есть, пока ресурс скрыт
+function Tokens.syncZone(color, rid)
+  S.token_zones = S.token_zones or {}
+  local k = key(color, rid)
+  local zone = getObj(S.token_zones[k])
+  local need = not Res.visibleToAll(color, rid)
+  if need and not zone then
+    local p = Tokens.pos(color, Tokens.index(rid), ZONE_SIZE[2] / 2)
+    Cards.spawn({
+      Name = "FogOfWarTrigger",
+      Transform = {posX = p[1], posY = p[2], posZ = p[3], rotX = 0, rotY = Board.seatRot(color), rotZ = 0,
+                   scaleX = ZONE_SIZE[1], scaleY = ZONE_SIZE[2], scaleZ = ZONE_SIZE[3]},
+      FogColor = color,
+      Locked = true,
+      Tags = {"vv_hidden_zone"},
+    }, function(o) S.token_zones[k] = o.getGUID() end)
+  elseif zone and not need then
+    zone.destruct()
+    S.token_zones[k] = nil
   end
 end
 
@@ -292,7 +289,6 @@ function Tokens.onPickUp(playerColor, obj)
     return
   end
   pickedFrom[obj.getGUID()] = {color = color, rid = rid}
-  obj.setInvisibleTo(Tokens.hiddenFrom(color, rid))
 end
 
 -- Сосед участника с той стороны: side = 1 — справа, −1 — слева

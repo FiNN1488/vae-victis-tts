@@ -16,6 +16,7 @@ function State.new()
     board_guids = {},   -- [цвет] = guid таблички с именем на столе
     token_bases = {},   -- [guid подставки] = {color, rid}
     token_stacks = {},  -- ["цвет_ресурс"] = guid столбика жетонов
+    token_zones = {},   -- ["цвет_ресурс"] = guid скрытой зоны над Влиянием/Богатством
     patrons = {},       -- [сословие] = {holder = цвет или "center", guid}
     log_public = {},
     log_full = {},
