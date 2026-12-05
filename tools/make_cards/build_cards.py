@@ -143,6 +143,19 @@ def make_card(**kw):
     card.update(kw.get("extra", {}))
     card.update(blank_effects())
     card["timing"] = timing_of(card["mechanic"], card["text"], out_of_turn)
+    if card["duration"] == "plot":
+        # Заговор (ТЗ, раздел 5 и 7.2): общий вид карты, не только классовый.
+        # Условие и эффекты заполняются на этапе 4. Куда карта уходит после
+        # раскрытия, задаёт класс/модуль: у Аристократа (классовые) — к владельцу;
+        # для заговоров из колоды пока не задано.
+        card.update({
+            "face_down": True,
+            "reveal_timing": "",
+            "condition": [],
+            "on_success": [],
+            "on_fail": [],
+            "after_reveal": "return_to_owner" if card["category"] == "class" else "",
+        })
     return card
 
 

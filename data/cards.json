@@ -725,7 +725,13 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "face_down": true,
+      "reveal_timing": "",
+      "condition": [],
+      "on_success": [],
+      "on_fail": [],
+      "after_reveal": "return_to_owner"
     },
     {
       "id": "kuluarnyy-sgovor",
@@ -748,7 +754,13 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "face_down": true,
+      "reveal_timing": "",
+      "condition": [],
+      "on_success": [],
+      "on_fail": [],
+      "after_reveal": "return_to_owner"
     },
     {
       "id": "yad-v-kubke",
@@ -771,7 +783,13 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "face_down": true,
+      "reveal_timing": "",
+      "condition": [],
+      "on_success": [],
+      "on_fail": [],
+      "after_reveal": "return_to_owner"
     },
     {
       "id": "generalnoe-srazhenie",
