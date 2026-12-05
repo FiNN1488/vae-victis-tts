@@ -6,6 +6,7 @@
   "hand_limit": 7,
   "throne_threshold": 30,
   "max_permanents_per_author": 2,
+  "max_spheres": 6,
   "laws_stock": 20,
   "min_players": 3,
   "max_players": 6,

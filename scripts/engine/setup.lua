@@ -117,9 +117,7 @@ function Setup.spawnTable()
     local sphere = Data.starterSphereId(p.class)
     if sphere then
       table.insert(starters, sphere)
-      local z = Board.seatZone(color, "spheres")
-      local pos = Board.seatToWorld(color, z.x - z.w / 2 + 1.6, z.z, 1)
-      Cards.spawn(Cards.cardData(sphere, pos, rot, false))
+      Cards.spawn(Cards.cardData(sphere, Play.sphereSpot(color, 0), rot, false))
       Log.add(Log.who(color) .. " кладёт стартовую сферу «" .. Data.card[sphere].name .. "».")
     end
   end

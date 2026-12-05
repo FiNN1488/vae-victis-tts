@@ -1,7 +1,7 @@
 -- Розыгрыш карт с руки и оплата (ТЗ 2.5, 6.4).
 -- Игрок вытаскивает карту из руки на стол — модуль считает её сыгранной:
 --   в зону «Сброс» — это просто сброс, без оплаты;
---   сфера — бесплатно, ложится в зону сфер (одна сфера каждого вида);
+--   сфера — бесплатно, ложится в зону сфер (не больше 6, седьмая — с заменой);
 --   классовая карта — бесплатно, остаётся, где положили;
 --   остальные — окно «Чем платите?» с допустимыми способами по таблице 2.5.
 -- Отмена или нехватка ресурса — карта возвращается в руку.
@@ -244,25 +244,76 @@ function Play.permanent(color, obj, c)
   end)
 end
 
--- Сфера: бесплатно, одна каждого вида, ложится в зону сфер игрока
-function Play.sphere(color, obj, c)
-  local g = obj.getGUID()
-  local count = 0
+-- Сферы перед игроком (объекты), кроме карты skipGuid
+function Play.spheresOf(color, skipGuid)
+  local out = {}
   for _, o in ipairs(getObjectsWithTag("vv_sphere")) do
-    if o.getGUID() ~= g and not o.held_by_color and Tokens.inField(color, o.getPosition()) then
-      if o.getGMNotes() == c.id then
-        back(obj, color, "У вас уже есть сфера «" .. c.name .. "» — можно только одну сферу каждого вида.")
-        return
-      end
-      count = count + 1
+    if o.getGUID() ~= skipGuid and not o.held_by_color and Tokens.inField(color, o.getPosition()) then
+      table.insert(out, o)
     end
   end
+  table.sort(out, function(a, b) return a.getGUID() < b.getGUID() end)
+  return out
+end
+
+-- Место сферы номер i (с нуля) в зоне сфер: в ряд слева направо
+function Play.sphereSpot(color, i)
   local z = Board.seatZone(color, "spheres")
-  local col, row = count % 4, math.floor(count / 4)
-  local pos = Board.seatToWorld(color, z.x - z.w / 2 + 1.6 + col * 2.9, z.z - row * 0.6, 1 + row * 0.2)
-  obj.setRotation({0, Board.cardRot(color), 0})
-  obj.setPositionSmooth(pos, false, true)
-  local r = Data.resourceByName(c.resource)
-  Log.add(string.format("%s кладёт сферу «%s»%s.", Log.who(color), c.name,
-    r and (" (+" .. Util.int(c.income or Data.rules.sphere_income) .. " " .. r.short .. " в начале хода)") or ""))
+  return Board.seatToWorld(color, z.x - z.w / 2 + 1.05 + (i % 6) * 2.05, z.z, 1 + math.floor(i / 6) * 0.3)
+end
+
+-- Первое свободное место в ряду сфер (занятые — где уже лежат сферы)
+local function freeSpot(color, spheres)
+  for i = 0, 11 do
+    local p = Play.sphereSpot(color, i)
+    local taken = false
+    for _, o in ipairs(spheres) do
+      local q = o.getPosition()
+      local dx, dz = (q.x or q[1]) - p[1], (q.z or q[3]) - p[3]
+      if dx * dx + dz * dz < 1.0 then taken = true end
+    end
+    if not taken then return p end
+  end
+  return Play.sphereSpot(color, #spheres)
+end
+
+-- Сфера: бесплатно, любых видов, но не больше лимита (ТЗ 2.5).
+-- Лимит набран — игрок выбирает, какую свою сферу убрать в сброс.
+function Play.sphere(color, obj, c)
+  local g = obj.getGUID()
+  local mine = Play.spheresOf(color, g)
+  local limit = Util.int(Data.rules.max_spheres)
+  local function put()
+    obj.setRotation({0, Board.cardRot(color), 0})
+    obj.setPositionSmooth(freeSpot(color, mine), false, true)
+    local r = Data.resourceByName(c.resource)
+    Log.add(string.format("%s кладёт сферу «%s»%s.", Log.who(color), c.name,
+      r and (" (+" .. Util.int(c.income or Data.rules.sphere_income) .. " " .. r.short .. " в начале хода)") or ""))
+    clearPending(color)
+  end
+  if #mine < limit then return put() end
+
+  S.pending = S.pending or {}
+  S.pending[color] = g
+  obj.setLock(true)
+  local labels = {}
+  for _, o in ipairs(mine) do
+    local mc = Data.card[o.getGMNotes()]
+    table.insert(labels, "Убрать «" .. (mc and mc.name or "?") .. "»")
+  end
+  UIx.ask(color, string.format("У вас уже %d сфер (больше нельзя). Какую убрать в сброс вместо «%s»?",
+    #mine, c.name), labels, function(i)
+    local old = mine[i] or mine[1]
+    local oc = Data.card[old.getGMNotes()]
+    local spot = old.getPosition()
+    Piles.discard(old)
+    Log.add(string.format("%s убирает в сброс сферу «%s» (лимит %d).", Log.who(color), oc and oc.name or "?", limit))
+    obj.setLock(false)
+    obj.setRotation({0, Board.cardRot(color), 0})
+    obj.setPositionSmooth({spot.x or spot[1], (spot.y or spot[2]) + 0.5, spot.z or spot[3]}, false, true)
+    local r = Data.resourceByName(c.resource)
+    Log.add(string.format("%s кладёт сферу «%s»%s.", Log.who(color), c.name,
+      r and (" (+" .. Util.int(c.income or Data.rules.sphere_income) .. " " .. r.short .. " в начале хода)") or ""))
+    clearPending(color)
+  end)
 end

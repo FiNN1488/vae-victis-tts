@@ -349,13 +349,27 @@ def test_turns(lua, g):
     check(any("лимит" in l for l in last_logs(g, 3)), "вытеснение записано в лог")
 
     print("Сферы и сброс")
-    lua.execute('sph = makeCard("kazarmy", "White"); playCard("White", sph, "White", 0, 6)')
-    check(lua.eval('Play.handAt(sph.getPosition())') == "White", "вторые «Казармы» не кладутся — одна сфера каждого вида")
-    other = lua.eval('(function() for _, c in ipairs(Data.cards) do if c.category == "sphere" and c.id ~= "kazarmy" and c.id ~= "cerkvi" then return c.id end end end)()')
-    lua.execute(f'sph2 = makeCard("{other}", "White"); playCard("White", sph2, "White", -3, 2)')
+    # сферы того же ресурса (армия), что и стартовые «Казармы»
+    army = to_py(lua.eval('(function() local t = {} for _, c in ipairs(Data.cards) do if c.category == "sphere" and c.resource == "Склонность армии" and c.id ~= "kazarmy" then table.insert(t, c.id) end end return t end)()'))
+    lua.execute(f'sph2 = makeCard("{army[0]}", "White"); playCard("White", sph2, "White", -3, 2)')
     check(lua.eval('Tokens.inField("White", sph2.getPosition()) and Play.handAt(sph2.getPosition()) == nil'),
-          "новая сфера легла перед игроком бесплатно")
+          "вторая сфера армии легла перед игроком бесплатно")
     check(len(to_py(lua.eval('Turn.spheres("White")'))) == 2, "у Генерала теперь 2 сферы")
+    others = to_py(lua.eval('(function() local t = {} for _, c in ipairs(Data.cards) do if c.category == "sphere" and c.resource ~= "Склонность армии" and c.id ~= "cerkvi" and c.id ~= "bordeli" then table.insert(t, c.id) end end return t end)()'))
+    for i in range(4):
+        lua.execute(f'local s = makeCard("{others[i]}", "White"); playCard("White", s, "White", 0, 6)')
+    check(len(to_py(lua.eval('Play.spheresOf("White")'))) == 6, "положено 6 сфер")
+    xs = sorted(round(lua.eval(f'(function() local o = Play.spheresOf("White")[{k}] local x = Board.worldToSeat("White", o.getPosition().x, o.getPosition().z) return x end)()'), 2) for k in range(1, 7))
+    check(len(set(xs)) == 6, f"сферы лежат в ряд, не друг на друге: {xs}")
+    lua.execute(f'sph7 = makeCard("{others[4]}", "White"); playCard("White", sph7, "White", 0, 6)')
+    check(g._ui["attrs"]["dlg_White.active"] == "true", "седьмая сфера — спрашивает, какую убрать")
+    check(lua.eval('dlgButtons("White")') == 6, "на выбор — все 6 сфер")
+    lua.execute('dlg("White", 1)')
+    check(len(to_py(lua.eval('Play.spheresOf("White")'))) == 6, "после замены сфер снова 6")
+    check(lua.eval('Tokens.inField("White", sph7.getPosition())'), "новая сфера легла на место старой")
+    check(any("убирает в сброс сферу" in l for l in last_logs(g, 3)), "замена сферы в логе")
+    lua.execute('UIx.refreshHost()')
+    check(g._ui["attrs"]["vvZero.text"] == "«Цена нуля»: выкл", "надпись кнопки «Цена нуля» меняется через атрибут text")
     lua.execute(f'card8 = makeCard("{church}", "White"); playToCenter("White", card8, "discard")')
     check(any("сбрасывает" in l for l in last_logs(g, 2)), "карта, брошенная в «Сброс», — просто сброс")
 
