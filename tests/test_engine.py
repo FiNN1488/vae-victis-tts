@@ -510,16 +510,12 @@ def test_effects(lua, g):
     L('S.current = "White"')
 
     print("Эффекты: Вето")
-    L('vt = makeCard("veto", "Red"); dn2 = makeCard("doneseniya", "White")')
+    L('dn2 = makeCard("doneseniya", "White")')
     dealt2 = to_py(E("_dealt")).get("White", 0)
-    L('playCard("Red", vt, "Red", 0, 6)')
-    check(E('Play.handAt(vt.getPosition())') == "Red", "«Вето» без розыгрыша, на который отвечать, — назад в руку")
-    L('playCard("White", dn2, "White", 0, 6); dlg("White", 1)')
-    check(E('S.react ~= nil'), "после оплаты «Донесений» открыто окно «Вето»")
-    L('playCard("Red", vt, "Red", 0, 6); dlg("Red", 1); flushTimers()')
-    check(to_py(E("_dealt")).get("White", 0) == dealt2, "«Вето»: «Донесения» не сработали")
-    check(any("накладывает «Вето»" in l for l in last_logs(g, 6)), "«Вето» в логе")
-    check(E('Piles.inCenter("discard", dn2.getPosition())'), "отменённая карта ушла в сброс")
+    L('playCard("White", dn2, "White", 0, 6); dlg("White", 1); flushTimers()')
+    check(E('S.react == nil'), "окна ожидания «Вето» нет")
+    check(to_py(E("_dealt")).get("White", 0) > dealt2, "«Донесения» сработали сразу")
+    check(E('Data.card.veto.automation') == "manual", "«Вето» пока вручную")
 
     print("Эффекты: Гвардия и Трибунал")
     # неразыгранная «Гвардия» просто лежит на поле Красного — не защищает
@@ -658,6 +654,15 @@ def main():
     check(g._moved == "Blue" or g._moved == "Purple", f"хозяин пересел на свободное место ({g._moved})")
     check("vvSeat" in xml, "кнопка «Пересесть» есть на панели")
 
+    print("Прецедентное право")
+    E = lua.eval
+    ids = to_py(E('Cards.mainDeckIds({})'))
+    names = {to_py(E(f'Data.card["{i}"].mechanic')) for i in ids}
+    check(not (names & {"Война", "Голосование", "Кодекс", "Поддержка трона"}), "на старте в колоде нет поздних карт")
+    check("veto" not in ids and "konfiskaciya" not in ids, "нет карт Совета и Победителя")
+    check("obvineniya-v-korrupcii" in ids, "обычные карты на месте")
+    check(len(to_py(E('Cards.groupIds("war")'))) == 15, "карт войны ждут 15")
+
     print("Выбор классов")
     lua.execute('vvClassBtn(makePlayer("White"), nil, "c_White_general")')
     lua.execute('vvClassBtn(makePlayer("Red"), nil, "c_Red_patrician")')
@@ -678,7 +683,7 @@ def main():
 
     spawned = to_py(lua.eval("_spawned"))
     deck = [o for o in spawned if o.get("Nickname") == "Колода"][0]
-    check(len(deck["ContainedObjects"]) == 154 - 3, f"в колоде 154 − 3 стартовые сферы = {len(deck['ContainedObjects'])}")
+    check(len(deck["ContainedObjects"]) == 154 - 68 - 3, f"в колоде 154 − 68 поздних − 3 стартовые сферы = {len(deck['ContainedObjects'])}")
     ids = [c["GMNotes"] for c in deck["ContainedObjects"]]
     check("kazarmy" not in ids and "cerkvi" not in ids, "стартовые сферы Генерала и Епископа убраны из колоды")
     laws = [o for o in spawned if o.get("Nickname") == "Запас законов"][0]

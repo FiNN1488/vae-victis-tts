@@ -670,9 +670,9 @@ end
 
 -- proceed(true) — эффект срабатывает; proceed(false, кто) — отменён «Вето»
 function Fx.window(color, obj, c, proceed)
-  if not reactable(c) or #S.order < 2 then return proceed(true) end
+  local secs = Util.int(Data.rules.veto_window or 0)
+  if secs <= 0 or not reactable(c) or #S.order < 2 then return proceed(true) end
   local g = obj.getGUID()
-  local secs = Util.int(Data.rules.veto_window)
   S.react = {author = color, guid = g, id = c.id}
   reactCallback = proceed
   broadcastToAll(string.format("%s разыгрывает «%s». %d с на «Вето».", Seats.name(color), c.name, secs), {0.83, 0.69, 0.22})

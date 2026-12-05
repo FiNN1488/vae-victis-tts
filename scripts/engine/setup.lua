@@ -145,6 +145,15 @@ function Setup.spawnTable()
       end
       Log.add(string.format("Колода перетасована (%d карт), каждому роздано по %d.",
         #ids, Util.int(Data.rules.start_hand)))
+      local later = {}
+      for _, g in ipairs(Data.rules.precedent or {}) do
+        if not Cards.unlocked(g.id) then
+          table.insert(later, string.format("%s — %s", g.name, g.when))
+        end
+      end
+      if #later > 0 then
+        Log.add("«Прецедентное право»: эти карты придут в колоду позже. " .. table.concat(later, "; ") .. ".")
+      end
       -- карты долетят до рук — и начинается первый ход
       Wait.time(Turn.startGame, 2)
     end, 10)

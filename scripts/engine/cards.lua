@@ -71,14 +71,48 @@ function Cards.spawn(data, callback)
   return spawnObjectData({data = data, callback_function = callback})
 end
 
+-- «Прецедентное право» (ТЗ 4, решено FiNN 05.12.2026): к какой группе
+-- поздних карт относится карта (nil — карта есть в колоде с начала партии).
+-- Группы и порядок проверки — data/rules.json, precedent.
+local function has(list, v)
+  for _, x in ipairs(list or {}) do if x == v then return true end end
+  return false
+end
+
+function Cards.precedentGroup(c)
+  if c.category ~= "deck" then return nil end
+  for _, g in ipairs(Data.rules.precedent or {}) do
+    if has(g.types, c.type) or has(g.mechanics, c.mechanic) then return g.id end
+  end
+  return nil
+end
+
+-- Группа уже замешана в колоду?
+function Cards.unlocked(groupId)
+  return groupId == nil or (S.unlocked or {})[groupId] == true
+end
+
+-- Id карт группы (для замешивания по событию — этапы 5–6)
+function Cards.groupIds(groupId)
+  local ids = {}
+  for _, c in ipairs(Data.cards) do
+    if Cards.precedentGroup(c) == groupId then
+      for _ = 1, Util.int(c.copies) do table.insert(ids, c.id) end
+    end
+  end
+  return ids
+end
+
 -- Состав общей колоды (ТЗ 4): карты колоды, общие действия и сферы,
--- по числу копий; без стартовых сфер выбранных классов.
+-- по числу копий; без стартовых сфер выбранных классов и без групп
+-- «Прецедентного права», которые ещё не замешаны.
 function Cards.mainDeckIds(excludeIds)
   local skip = {}
   for _, id in ipairs(excludeIds or {}) do skip[id] = (skip[id] or 0) + 1 end
   local ids = {}
   for _, c in ipairs(Data.cards) do
-    if c.category == "deck" or c.category == "common_action" or c.category == "sphere" then
+    local inDeck = c.category == "deck" or c.category == "common_action" or c.category == "sphere"
+    if inDeck and Cards.unlocked(Cards.precedentGroup(c)) then
       for _ = 1, Util.int(c.copies) do
         if skip[c.id] and skip[c.id] > 0 then
           skip[c.id] = skip[c.id] - 1

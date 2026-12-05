@@ -157,7 +157,7 @@
     "manual_note": "Требование озвучивают в чате; когда оно выполнено — перетащите карту в «Сброс»."
   },
   "manifest-o-svobodah": {"automation": "manual", "manual_note": "Кодекс — этап 5."},
-  "veto": {"automation": "auto", "cancels": true},
+  "veto": {"automation": "manual", "manual_note": "Окна ожидания «Вето» нет (решено FiNN 05.12.2026). Как именно отменять эффект — решаем на этапе 5: карты Совета приходят в колоду с первым Победителем."},
   "chrezvychaynaya-mera": {"automation": "manual", "manual_note": "Законы — этап 5."},
   "taynyy-ukaz": {"automation": "manual", "manual_note": "Кодекс — этап 5."},
   "konfiskaciya": {"automation": "manual", "manual_note": "Собственность трона — этап 5."},

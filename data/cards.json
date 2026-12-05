@@ -922,12 +922,12 @@
       "border_color": "#7f8c8d",
       "note": "Единственная универсальная отмена: предупреждает, а «Военный трибунал» снимает уже действующее.",
       "timing": "immediate",
-      "automation": "auto",
+      "automation": "manual",
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "cancels": true
+      "manual_note": "Окна ожидания «Вето» нет (решено FiNN 05.12.2026). Как именно отменять эффект — решаем на этапе 5: карты Совета приходят в колоду с первым Победителем."
     },
     {
       "id": "chrezvychaynaya-mera",
