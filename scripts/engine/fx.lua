@@ -108,10 +108,13 @@ function Fx.vulnerableSpheres(color)
 end
 
 -- Стоит ли перед игроком «Гвардия» (карта с guard)
+-- Защищает только РАЗЫГРАННАЯ «Гвардия» (есть в реестре постоянных карт).
+-- Та, что ещё лежит у Генерала среди классовых карт, не действует
+-- (ошибка найдена FiNN 05.12.2026: «Обвинения» срезали аристократию только до 1).
 function Fx.guarded(color)
-  for _, o in ipairs(getObjectsWithTag("vv_card")) do
-    local c = Data.card[o.getGMNotes()]
-    if c and c.guard and not o.held_by_color and Tokens.inField(color, o.getPosition()) then return true end
+  for _, e in ipairs(Fx.permanents()) do
+    if e.card and e.card.guard and not e.obj.held_by_color
+       and Tokens.inField(color, e.obj.getPosition()) then return true end
   end
   return false
 end

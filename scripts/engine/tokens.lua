@@ -243,6 +243,17 @@ function Tokens.restore()
   end
 end
 
+-- Кто-то пересел: заново выложить скрытые столбики, чтобы TTS пересчитал,
+-- кому их видно (сам он при смене цвета скрытые зоны не обновляет — замечено
+-- FiNN 05.12.2026: после пересадки видны чужие Влияние и Богатство)
+function Tokens.refreshHidden()
+  for color in pairs(S.players or {}) do
+    for _, r in ipairs(Data.resources) do
+      if r.hidden then Tokens.refresh(color, r.id) end
+    end
+  end
+end
+
 -- Скрытая зона над подставкой скрытого ресурса: есть, пока ресурс скрыт
 function Tokens.syncZone(color, rid)
   S.token_zones = S.token_zones or {}

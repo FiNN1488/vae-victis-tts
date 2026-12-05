@@ -36,6 +36,7 @@ end
 function onPlayerChangeColor(color)
   UIx.refreshSummary()
   Board.refreshAll()
+  if S.started then Tokens.refreshHidden() end
 end
 
 ---------------------------------------------------------------------------

@@ -522,6 +522,12 @@ def test_effects(lua, g):
     check(E('Piles.inCenter("discard", dn2.getPosition())'), "отменённая карта ушла в сброс")
 
     print("Эффекты: Гвардия и Трибунал")
+    # неразыгранная «Гвардия» просто лежит на поле Красного — не защищает
+    L('gv0 = makeCard("gvardiya", "Red"); gv0.setPosition(Board.seatToWorld("Red", -6, 10, 1))')
+    L('S.players.Red.res.aristocracy = 3')
+    L('o0 = makeCard("obvineniya-v-korrupcii", "White"); playCard("White", o0, "White", 0, 6); dlg("White", 1); flushTimers(); dlg("White", 1); dlg("White", 3)')
+    check(g.Res.get("Red", "aristocracy") == 0, f"неразыгранная «Гвардия» не защищает (аристократия {g.Res.get('Red', 'aristocracy')})")
+    L('gv0.destruct()')
     L('gv = makeCard("gvardiya", "White"); playCard("White", gv, "Red", -6, 10)')
     check(E('S.permanents[gv.getGUID()] ~= nil and S.permanents[gv.getGUID()].class'), "«Гвардия» лежит перед Красным (вне лимита)")
     L('S.players.Red.res.church = 2')
