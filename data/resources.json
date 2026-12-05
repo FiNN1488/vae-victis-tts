@@ -1,11 +1,11 @@
 {
-  "_comment": "Шесть ресурсов (ТЗ 2.1). hidden — видит только владелец; short — как ресурс пишется в логе; estate — тип карт, которые этим ресурсом оплачиваются.",
+  "_comment": "Шесть ресурсов (ТЗ 2.1). hidden — видит только владелец; short — как ресурс пишется в логе; estate — тип карт, которые этим ресурсом оплачиваются; color и icon — вид жетона (tools/make_cards/make_tokens.py).",
   "resources": [
-    {"id": "influence",   "name": "Влияние",                 "short": "Влияние",      "hidden": true,  "estate": ""},
-    {"id": "wealth",      "name": "Богатство",               "short": "Богатство",    "hidden": true,  "estate": "Финансовое"},
-    {"id": "army",        "name": "Склонность армии",        "short": "армия",        "hidden": false, "estate": "Военное"},
-    {"id": "church",      "name": "Склонность церкви",       "short": "церковь",      "hidden": false, "estate": "Церковное"},
-    {"id": "aristocracy", "name": "Склонность аристократии", "short": "аристократия", "hidden": false, "estate": "Политическое"},
-    {"id": "people",      "name": "Склонность народа",       "short": "народ",        "hidden": false, "estate": "Народное"}
+    {"id": "influence",   "name": "Влияние",                 "short": "Влияние",      "hidden": true,  "estate": "", "color": "#2e6fb5", "icon": "star"},
+    {"id": "wealth",      "name": "Богатство",               "short": "Богатство",    "hidden": true,  "estate": "Финансовое", "color": "#c9a227", "icon": "coin"},
+    {"id": "army",        "name": "Склонность армии",        "short": "армия",        "hidden": false, "estate": "Военное", "color": "#c0392b", "icon": "sword"},
+    {"id": "church",      "name": "Склонность церкви",       "short": "церковь",      "hidden": false, "estate": "Церковное", "color": "#8a96a3", "icon": "cross"},
+    {"id": "aristocracy", "name": "Склонность аристократии", "short": "аристократия", "hidden": false, "estate": "Политическое", "color": "#8e44ad", "icon": "crown"},
+    {"id": "people",      "name": "Склонность народа",       "short": "народ",        "hidden": false, "estate": "Народное", "color": "#27ae60", "icon": "people"}
   ]
 }

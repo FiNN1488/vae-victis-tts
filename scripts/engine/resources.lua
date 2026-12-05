@@ -38,12 +38,13 @@ function Res.change(color, rid, delta, reason)
     public = string.format("%s: %s — %s %s%d.", who, reason, r.short, sign, math.abs(diff))
   end
   Log.add(public, full)
-  Res.changed(color)
+  Res.changed(color, rid)
   return old, new
 end
 
 -- Сюда подписываются интерфейс и планшет на столе
-function Res.changed(color)
+function Res.changed(color, rid)
+  if rid and Tokens and Tokens.refresh then Tokens.refresh(color, rid) end
   if UIx and UIx.refreshPlayer then UIx.refreshPlayer(color) end
   if UIx and UIx.refreshSummary then UIx.refreshSummary() end
   if Board and Board.refreshSeat then Board.refreshSeat(color) end

@@ -53,6 +53,11 @@ local function newObj(kind)
   o.destruct = function() _objects[o.guid] = nil end
   o.shuffle = function() o.shuffled = true end
   o.deal = function(n, color) _dealt[color] = (_dealt[color] or 0) + n end
+  o.buttons = {}
+  o.clearButtons = function() o.buttons = {} end
+  o.createButton = function(b) table.insert(o.buttons, b) end
+  o.editButton = function(b) for k, v in pairs(b) do if k ~= "index" then o.buttons[b.index + 1][k] = v end end end
+  o.setInvisibleTo = function(list) o.hidden = list end
   _objects[o.guid] = o
   return o
 end
@@ -66,6 +71,7 @@ end
 function spawnObjectData(p)
   table.insert(_spawned, p.data)
   local o = newObj(p.data.Name)
+  o.data = p.data
   if p.callback_function then p.callback_function(o) end
   return o
 end
@@ -82,6 +88,19 @@ Wait = {frames = function(f) f() end, condition = function(f) f() end}
 Player = {}
 for i, c in ipairs({"White", "Red", "Yellow", "Green", "Blue", "Purple"}) do
   Player[c] = {seated = i <= 4, steam_name = "Игрок" .. i, color = c}
+end
+function baseOf(color, rid)
+  for guid, info in pairs(S.token_bases) do
+    if info.color == color and info.rid == rid then return getObjectFromGUID(guid) end
+  end
+end
+function stackOf(color, rid)
+  local g = S.token_stacks[color .. "_" .. rid]
+  return g and getObjectFromGUID(g)
+end
+function click(color, rid, sign, who)
+  local b = baseOf(color, rid)
+  if sign > 0 then vvTokenPlus(b, who or color) else vvTokenMinus(b, who or color) end
 end
 function makePlayer(color, host)
   return {color = color, host = host or false,
@@ -149,7 +168,7 @@ def main():
         check(True, "XML интерфейса читается без ошибок")
     except ET.ParseError as e:
         check(False, f"XML интерфейса битый: {e}")
-    check('visibility="Red"' in xml, "личная панель Красного видна только Красному")
+    check('visibility="Red"' in xml, "панель выбора класса Красного видна только Красному")
 
     print("Выбор классов")
     lua.execute('vvClassBtn(makePlayer("White"), nil, "c_White_general")')
@@ -185,26 +204,43 @@ def main():
     ids_ok = all(c["CardID"] // 100 in (1, 2) for c in deck["ContainedObjects"])
     check(ids_ok, "номера карт колоды — с листов колоды и сфер")
 
+    print("Жетоны ресурсов")
+    bases = to_py(lua.eval("S.token_bases"))
+    check(len(bases) == 3 * 6, f"у каждого игрока 6 подставок ({len(bases)})")
+    st = lua.eval('stackOf("White", "army")')
+    check(st is not None and st.data["Number"] == 6, "у Генерала столбик армии из 6 жетонов")
+    hidden = to_py(lua.eval('stackOf("Red", "wealth").hidden'))
+    check("White" in hidden and "Red" not in hidden and "Grey" in hidden,
+          "Богатство Патриция скрыто от всех, кроме него самого")
+    check(not to_py(lua.eval('stackOf("Red", "army").hidden')), "Склонности видны всем")
+    check(to_py(lua.eval('baseOf("Red", "influence").hidden')) is not None
+          and "Yellow" in to_py(lua.eval('baseOf("Red", "influence").hidden')),
+          "подставка Влияния тоже скрыта от чужих")
+
     print("Ручная правка ресурсов")
-    lua.execute('vvResBtn(makePlayer("Red"), nil, "b_Red_wealth_p")')
+    lua.execute('click("Red", "wealth", 1)')
     check(g.Res.get("Red", "wealth") == 7, "Богатство Патриция 6→7")
+    check(lua.eval('stackOf("Red", "wealth")').data["Number"] == 7, "столбик Богатства пересоздан: 7 жетонов")
+    check(lua.eval('baseOf("Red", "wealth").buttons[1].label') == "Богатство 7", "подпись на подставке: «Богатство 7»")
+    check("White" in to_py(lua.eval('stackOf("Red", "wealth").hidden')), "новый столбик тоже скрыт")
     pub = list(to_py(g.S.log_public))[-1]
     full = list(to_py(g.S.log_full))[-1]
     check("+1" in pub and "7" not in pub, f"общий лог не выдаёт остаток: «{pub}»")
     check("6→7" in full, f"полный лог со значениями: «{full}»")
-    lua.execute('vvResBtn(makePlayer("White"), nil, "b_Red_wealth_p")')
-    check(g.Res.get("Red", "wealth") == 7, "чужой ресурс поменять нельзя")
-    lua.execute('vvResBtn(makePlayer("White"), nil, "b_White_army_p")')
+    lua.execute('click("Red", "wealth", 1, "White")')
+    check(g.Res.get("Red", "wealth") == 7, "чужие жетоны поменять нельзя")
+    lua.execute('click("White", "army", 1)')
     check("армия 6→7" in list(to_py(g.S.log_public))[-1], "Склонность в общем логе — со значением")
     for _ in range(10):
-        lua.execute('vvResBtn(makePlayer("Yellow"), nil, "b_Yellow_people_m")')
+        lua.execute('click("Yellow", "people", -1)')
     check(g.Res.get("Yellow", "people") == 0, "ресурс не уходит ниже нуля")
-    check(g._ui["values"]["v_Red_wealth"] == "7", "панель Красного показывает 7")
+    check(lua.eval('stackOf("Yellow", "people")') is None, "при нуле столбика нет")
     check(g._ui["values"]["s_Red_wealth"] == "скрыто", "в сводке Богатство Патриция скрыто")
     check(g._ui["values"]["s_Red_throne"] == "скрыто", "в сводке «до 30» у Патриция скрыто")
     check(g._ui["values"]["s_White_throne"] == "23", "Генералу до трона 30 − 7 = 23")
     board = lua.eval("getObjectFromGUID(S.board_guids.White)").text
-    check("армия 7" in board and "Влияние" not in board, f"планшет Белого: открытые значения ({board!r})")
+    check(board == "Игрок1 — Генерал", f"табличка Белого: {board!r}")
+    check(g.Util.xml('Скл<о>нн"ость&') == "Скл&lt;о&gt;нн&quot;ость&amp;", "экранирование текста для интерфейса")
 
     print("Лог")
     body = tab_body(lua, "Лог партии")
@@ -217,8 +253,10 @@ def main():
     lua2 = new_lua()
     lua2.globals().onLoad(saved)
     check(lua2.globals().Res.get("Red", "wealth") == 7, "после перезагрузки Богатство Патриция = 7")
-    check(len(to_py(lua2.eval("getObjectsWithTag('vv_layout')")) or []) == 0,
-          "при той же раскладке подписи не создаются заново")
+    # та же игра перезагружена: предметы на месте, а кнопки игра не хранит
+    lua.execute("for _, o in pairs(_objects) do o.buttons = {} end")
+    g.onLoad(saved)
+    check(lua.eval('#baseOf("Red", "wealth").buttons') == 3, "после загрузки кнопки на подставках созданы заново")
 
     print("Конец партии")
     lua.execute('vvEndBtn(makePlayer("White", true))')

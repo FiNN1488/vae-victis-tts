@@ -26,7 +26,7 @@ SAVE_NAME = "Горе Побеждённым"
 FILE_NAME = "VaeVictis.json"
 
 # Порядок склейки модулей важен: каждый следующий пользуется предыдущими
-MODULES = ["util", "data", "state", "seats", "log", "resources", "board", "cards", "ui", "setup"]
+MODULES = ["util", "data", "state", "seats", "log", "resources", "board", "cards", "tokens", "ui", "setup"]
 
 # Номер листа в TTS (CardID = номер*100 + ячейка). Не менять: номера попадут в сохранения.
 SHEET_KEYS = {"deck": 1, "spheres": 2, "class": 3, "law": 4, "portraits": 5}
@@ -101,6 +101,10 @@ def build_data():
             "back_url": ov.get("back") or file_url(ROOT / "assets/cards" / sh["back"]),
         }
 
+    tokens = {}
+    for name in ["base"] + [r["id"] for r in resources]:
+        tokens[name] = overrides.get("tokens", {}).get(name) or file_url(ROOT / "assets/tokens" / f"{name}.png")
+
     layout_text = json.dumps(layout, ensure_ascii=False, sort_keys=True)
     return {
         "rules": rules,
@@ -110,6 +114,7 @@ def build_data():
         "layout_version": hashlib.sha1(layout_text.encode("utf-8")).hexdigest()[:10],
         "cards": cards,
         "sheets": sheets,
+        "tokens": tokens,
     }, layout
 
 
@@ -164,7 +169,7 @@ def build_objects(layout):
     h = layout["hand"]
     for i, seat in enumerate(layout["seats"]):
         x, z = seat_to_world(layout, seat["angle"], 0.0, h["z"])
-        rot = (layout["rot_offset"] - seat["angle"]) % 360
+        rot = (layout["rot_offset"] - seat["angle"]) % 360  # как Board.seatRot
         cr, cg, cb = TTS_COLORS.get(seat["color"], (1, 1, 1))
         objs.append({
             "GUID": f"vvh{i:03d}", "Name": "HandTrigger",

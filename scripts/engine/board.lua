@@ -21,9 +21,19 @@ function Board.seatToWorld(color, x, z, y)
   return {wx, (L.table_y or 0) + (y or 0), wz}
 end
 
--- Поворот предметов места «лицом к игроку»
+-- Поворот предметов места «лицом к игроку»: надписи, плашки, жетоны
 function Board.seatRot(color)
   return (Data.layout.rot_offset - Data.seat[color].angle) % 360
+end
+
+-- Поворот карт «лицом к игроку» (у карт в TTS свой отсчёт поворота)
+function Board.cardRot(color)
+  return (Data.layout.card_rot_offset - Data.seat[color].angle) % 360
+end
+
+-- Поворот карт в центре стола (читаются с белого места)
+function Board.centerCardRot()
+  return Data.layout.card_rot_offset % 360
 end
 
 -- Мировые координаты зоны центра
@@ -140,31 +150,15 @@ function Board.build(force)
   S.layout_version = Data.layout_version
 end
 
--- Текст планшета: открытые всем значения игрока
+-- Табличка места: имя игрока и класс (значения ресурсов — на жетонах)
 function Board.seatText(color)
   local p = S.players[color]
   local seat = Data.seat[color]
-  if not (p and p.res) then
+  if not (p and p.class) then
+    if S.started then return seat.name .. " — не играет" end
     return seat.name .. " — место свободно"
   end
-  local cls = p.class and Data.class[p.class]
-  local head = Seats.name(color) .. (cls and (" — " .. cls.name) or "")
-  local vals = {}
-  for _, r in ipairs(Data.resources) do
-    if Res.visibleToAll(color, r.id) then
-      table.insert(vals, r.short .. " " .. Res.get(color, r.id))
-    end
-  end
-  local text = head .. "\n" .. table.concat(vals, " · ")
-  local left, rid = Res.toThrone(color)
-  if left then
-    if Res.visibleToAll(color, rid) then
-      text = text .. "\nДо трона: " .. left
-    else
-      text = text .. "\nДо трона: скрыто"
-    end
-  end
-  return text
+  return Seats.name(color) .. " — " .. Data.class[p.class].name
 end
 
 function Board.refreshSeat(color)

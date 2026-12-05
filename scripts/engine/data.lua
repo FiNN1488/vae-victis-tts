@@ -10,6 +10,7 @@ function Data.init(raw)
   Data.layout_version = raw.layout_version
   Data.images = raw.images or {}
   Data.sheets = raw.sheets or {}
+  Data.tokens = raw.tokens or {}     -- картинки жетонов: base и по id ресурса
 
   Data.resources = raw.resources            -- по порядку, как в resources.json
   Data.res = Util.byId(raw.resources)

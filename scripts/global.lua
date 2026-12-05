@@ -12,10 +12,13 @@ function onLoad(saved)
   S = S or State.new()
   S.players = S.players or {}
   S.board_guids = S.board_guids or {}
+  S.token_bases = S.token_bases or {}
+  S.token_stacks = S.token_stacks or {}
 
   Board.drawLines()
   Board.build(false)
   UIx.build()
+  Tokens.restore()
   Log.refreshNotebook()
 end
 
@@ -33,23 +36,10 @@ end
 -- Обработчики кнопок интерфейса (имена указаны в XML, см. engine/ui.lua)
 ---------------------------------------------------------------------------
 
--- id вида b_<цвет>_<ресурс>_<m|p>
-function vvResBtn(player, value, id)
-  local color, rid, dir = id:match("^b_(%a+)_(%a+)_([mp])$")
-  if not color then return end
-  if player.color ~= color then
-    Seats.tell(player, "Это не ваша панель.")
-    return
-  end
-  if not (S.players[color] and S.players[color].res) then
-    Seats.tell(player, "Ресурсы появятся, когда начнётся партия.")
-    return
-  end
-  local old, new = Res.change(color, rid, dir == "p" and 1 or -1, "ручная правка")
-  if old == new and dir == "m" then
-    Seats.tell(player, "Меньше нуля нельзя.")
-  end
-end
+-- Кнопки на подставках жетонов (engine/tokens.lua)
+function vvTokenMinus(obj, playerColor) Tokens.click(obj, playerColor, -1) end
+function vvTokenPlus(obj, playerColor) Tokens.click(obj, playerColor, 1) end
+function vvTokenNoop() end
 
 -- id вида c_<цвет>_<класс>
 function vvClassBtn(player, value, id)

@@ -1,0 +1,176 @@
+-- Ресурсы на столе — столбики жетонов перед каждым игроком (ТЗ 6.2).
+-- Под каждым столбиком подставка с подписью «армия 6» и кнопками − и +.
+-- Влияние и Богатство (подставка и столбик) видны только владельцу;
+-- Богатство Победителя видно всем, пока он на троне.
+-- Сами числа хранит Res; столбик лишь показывает их и пересоздаётся
+-- при каждом изменении. Жетоны закреплены: брать их руками не нужно.
+Tokens = {}
+
+Tokens.TAG_BASE = "vv_token_base"
+Tokens.TAG_STACK = "vv_token_stack"
+
+-- Размеры (подобраны в игре; при изменении — проверить на столе)
+local BASE_SCALE = {0.55, 1, 0.55}
+local STACK_SCALE = {0.32, 1, 0.32}
+local STACK_LIFT = 0.25          -- высота низа столбика над столом
+local BTN = {
+  label = {pos = {0, 0.3, 1.25},   w = 0,   h = 0,   font = 160},
+  minus = {pos = {-0.75, 0.3, -1.2}, w = 260, h = 220, font = 220},
+  plus  = {pos = {0.75, 0.3, -1.2},  w = 260, h = 220, font = 220},
+}
+
+local SPECTATORS = {"Grey", "Black"}
+
+local function key(color, rid) return color .. "_" .. rid end
+
+-- Точка столбика ресурса номер i (по порядку resources.json)
+function Tokens.pos(color, i, lift)
+  local t = Data.layout.tokens
+  return Board.seatToWorld(color, t.x0 + (i - 1) * t.step, t.z, lift or 0)
+end
+
+-- Кому не показывать предмет
+function Tokens.hiddenFrom(color, rid)
+  if Res.visibleToAll(color, rid) then return {} end
+  local out = {}
+  for _, s in ipairs(Data.seats) do
+    if s.color ~= color then table.insert(out, s.color) end
+  end
+  for _, c in ipairs(SPECTATORS) do table.insert(out, c) end
+  return out
+end
+
+local function img(name) return Data.tokens[name] end
+
+local function baseData(color, rid, i)
+  local p = Tokens.pos(color, i, 0.05)
+  return {
+    Name = "Custom_Tile",
+    Transform = {posX = p[1], posY = p[2], posZ = p[3], rotX = 0, rotY = Board.seatRot(color), rotZ = 0,
+                 scaleX = BASE_SCALE[1], scaleY = BASE_SCALE[2], scaleZ = BASE_SCALE[3]},
+    Nickname = Data.res[rid].name,
+    Locked = true,
+    Tooltip = false,
+    CustomImage = {ImageURL = img("base"), ImageSecondaryURL = "", ImageScalar = 1, WidthScale = 0,
+                   CustomTile = {Type = 0, Thickness = 0.1, Stackable = false, Stretch = true}},
+    Tags = {Tokens.TAG_BASE},
+  }
+end
+
+local function stackData(color, rid, i, n)
+  local p = Tokens.pos(color, i, STACK_LIFT)
+  local d = {
+    Name = "Custom_Token",
+    Transform = {posX = p[1], posY = p[2], posZ = p[3], rotX = 0, rotY = Board.seatRot(color), rotZ = 0,
+                 scaleX = STACK_SCALE[1], scaleY = STACK_SCALE[2], scaleZ = STACK_SCALE[3]},
+    Nickname = Data.res[rid].name .. ": " .. n,
+    Locked = true,
+    CustomImage = {ImageURL = img(rid), ImageSecondaryURL = "", ImageScalar = 1, WidthScale = 0,
+                   CustomToken = {Thickness = 0.2, MergeDistancePixels = 15, StandUp = false, Stackable = true}},
+    Tags = {Tokens.TAG_STACK},
+  }
+  if n > 1 then d.Number = n end   -- столбик из n жетонов одним предметом
+  return d
+end
+
+local function labelText(color, rid)
+  return Data.res[rid].short .. " " .. Res.get(color, rid)
+end
+
+-- Кнопки на подставке. Их надо создавать заново после каждой загрузки.
+function Tokens.addButtons(base, color, rid)
+  base.clearButtons()
+  base.createButton({click_function = "vvTokenNoop", function_owner = Global, label = labelText(color, rid),
+    position = BTN.label.pos, width = BTN.label.w, height = BTN.label.h, font_size = BTN.label.font,
+    font_color = {0.96, 0.93, 0.86}})
+  base.createButton({click_function = "vvTokenMinus", function_owner = Global, label = "−",
+    position = BTN.minus.pos, width = BTN.minus.w, height = BTN.minus.h, font_size = BTN.minus.font,
+    color = {0.23, 0.18, 0.13}, font_color = {0.96, 0.93, 0.86}, tooltip = "−1"})
+  base.createButton({click_function = "vvTokenPlus", function_owner = Global, label = "+",
+    position = BTN.plus.pos, width = BTN.plus.w, height = BTN.plus.h, font_size = BTN.plus.font,
+    color = {0.23, 0.18, 0.13}, font_color = {0.96, 0.93, 0.86}, tooltip = "+1"})
+end
+
+local function getObj(guid) return guid and getObjectFromGUID(guid) or nil end
+
+-- Пересоздать столбик под текущее значение
+function Tokens.respawnStack(color, rid)
+  local k = key(color, rid)
+  local old = getObj(S.token_stacks[k])
+  if old then old.destruct() end
+  S.token_stacks[k] = nil
+  local n = Res.get(color, rid)
+  if n <= 0 then return end
+  local i = Tokens.index(rid)
+  Cards.spawn(stackData(color, rid, i, n), function(o)
+    S.token_stacks[k] = o.getGUID()
+    o.setInvisibleTo(Tokens.hiddenFrom(color, rid))
+  end)
+end
+
+function Tokens.index(rid)
+  for i, r in ipairs(Data.resources) do
+    if r.id == rid then return i end
+  end
+  return 1
+end
+
+-- Подставки и столбики игрока в начале партии
+function Tokens.build(color)
+  for i, r in ipairs(Data.resources) do
+    local rid = r.id
+    Cards.spawn(baseData(color, rid, i), function(o)
+      S.token_bases[o.getGUID()] = {color = color, rid = rid}
+      Tokens.addButtons(o, color, rid)
+      o.setInvisibleTo(Tokens.hiddenFrom(color, rid))
+    end)
+    Tokens.respawnStack(color, rid)
+  end
+end
+
+local function baseOf(color, rid)
+  for guid, info in pairs(S.token_bases) do
+    if info.color == color and info.rid == rid then return getObj(guid) end
+  end
+  return nil
+end
+
+-- Значение изменилось: подпись и столбик
+function Tokens.refresh(color, rid)
+  local base = baseOf(color, rid)
+  if base then
+    base.editButton({index = 0, label = labelText(color, rid)})
+    base.setInvisibleTo(Tokens.hiddenFrom(color, rid))
+  end
+  Tokens.respawnStack(color, rid)
+end
+
+-- После загрузки: кнопки и скрытие не сохраняются игрой — вернуть их
+function Tokens.restore()
+  for guid, info in pairs(S.token_bases) do
+    local o = getObj(guid)
+    if o then
+      Tokens.addButtons(o, info.color, info.rid)
+      o.setInvisibleTo(Tokens.hiddenFrom(info.color, info.rid))
+    end
+  end
+  for k, guid in pairs(S.token_stacks) do
+    local o = getObj(guid)
+    local color, rid = k:match("^(%a+)_(%a+)$")
+    if o and color then o.setInvisibleTo(Tokens.hiddenFrom(color, rid)) end
+  end
+end
+
+-- Нажатие на − или + у подставки
+function Tokens.click(obj, playerColor, delta)
+  local info = S.token_bases[obj.getGUID()]
+  if not info then return end
+  if playerColor ~= info.color then
+    Seats.tell(Player[playerColor], "Это не ваши жетоны.")
+    return
+  end
+  local old, new = Res.change(info.color, info.rid, delta, "ручная правка")
+  if old == new and delta < 0 then
+    Seats.tell(Player[playerColor], "Меньше нуля нельзя.")
+  end
+end

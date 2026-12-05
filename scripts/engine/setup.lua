@@ -81,6 +81,7 @@ function Setup.start(player)
 
   Setup.writeHeader()
   Setup.spawnTable()
+  for _, color in ipairs(order) do Tokens.build(color) end
   UIx.refreshAll()
   Board.refreshAll()
 end
@@ -101,7 +102,7 @@ function Setup.spawnTable()
   local starters = {}
   for _, color in ipairs(S.order) do
     local p = S.players[color]
-    local rot = Board.seatRot(color)
+    local rot = Board.cardRot(color)
 
     Cards.spawn(Cards.cardData(Cards.portraitId(p.class), Board.seatZonePos(color, "portrait"), rot, false))
 
@@ -130,12 +131,12 @@ function Setup.spawnTable()
     end
   end
   if #laws > 0 then
-    Cards.spawn(Cards.deckData(laws, Board.centerZonePos("laws"), 180, false, "Запас законов"))
+    Cards.spawn(Cards.deckData(laws, Board.centerZonePos("laws"), Board.centerCardRot(), false, "Запас законов"))
   end
 
   -- Общая колода: тасуем и раздаём по 6
   local ids = Cards.mainDeckIds(starters)
-  Cards.spawn(Cards.deckData(ids, Board.centerZonePos("deck", 2), 180, true, "Колода"), function(deck)
+  Cards.spawn(Cards.deckData(ids, Board.centerZonePos("deck", 2), Board.centerCardRot(), true, "Колода"), function(deck)
     deck.addTag("vv_main_deck")
     deck.shuffle()
     Wait.frames(function()

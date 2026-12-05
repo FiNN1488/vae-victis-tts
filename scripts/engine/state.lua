@@ -13,7 +13,9 @@ function State.new()
     winner = nil,       -- цвет Победителя (этап 5)
     order = {},         -- цвета игроков партии по кругу
     players = {},       -- [цвет] = {class = id, res = {id = число}, name = "..."}
-    board_guids = {},   -- [цвет] = guid планшета ресурсов на столе
+    board_guids = {},   -- [цвет] = guid таблички с именем на столе
+    token_bases = {},   -- [guid подставки] = {color, rid}
+    token_stacks = {},  -- ["цвет_ресурс"] = guid столбика жетонов
     log_public = {},
     log_full = {},
     log_header = {},

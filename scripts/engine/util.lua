@@ -38,8 +38,16 @@ function Util.now()
 end
 
 -- Экранирование текста для XML интерфейса TTS
+-- Внимание: в TTS нельзя делать это через gsub — Lua в TTS сравнивает
+-- в шаблонах только младший байт символа, и русская «о» (U+043E)
+-- совпадает с «>», а «м» (U+043C) — с «<». Поэтому идём по символам.
+local XML_ESC = {["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;", ['"'] = "&quot;"}
 function Util.xml(s)
   s = tostring(s or "")
-  s = s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"):gsub('"', "&quot;")
-  return s
+  local out = {}
+  for i = 1, #s do
+    local ch = s:sub(i, i)
+    out[#out + 1] = XML_ESC[ch] or ch
+  end
+  return table.concat(out)
 end
