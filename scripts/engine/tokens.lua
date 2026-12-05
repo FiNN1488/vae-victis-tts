@@ -226,6 +226,10 @@ function Tokens.restore()
     local o = getObj(guid)
     if o then Tokens.addButtons(o, info.color, info.rid) end
   end
+  for _, guid in pairs(S.token_zones or {}) do
+    local z = getObj(guid)
+    if z then z.interactable = false end
+  end
 end
 
 -- Скрытая зона над подставкой скрытого ресурса: есть, пока ресурс скрыт
@@ -243,7 +247,11 @@ function Tokens.syncZone(color, rid)
       FogColor = color,
       Locked = true,
       Tags = {"vv_hidden_zone"},
-    }, function(o) S.token_zones[k] = o.getGUID() end)
+    }, function(o)
+      S.token_zones[k] = o.getGUID()
+      -- иначе хозяин стола (он видит зону) кликает в саму зону, а не в жетоны
+      o.interactable = false
+    end)
   elseif zone and not need then
     zone.destruct()
     S.token_zones[k] = nil
