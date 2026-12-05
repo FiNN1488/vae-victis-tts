@@ -34,10 +34,7 @@ def send(msg):
 def listen(seconds, stop_on=None):
     """Собирает сообщения TTS за указанное время. stop_on — номер сообщения, после которого выйти."""
     got = []
-    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    srv.bind(("127.0.0.1", LISTEN_PORT))
-    srv.listen(5)
+    srv = socket.create_server(("127.0.0.1", LISTEN_PORT))
     srv.settimeout(0.5)
     end = time.time() + seconds
     try:
@@ -107,8 +104,10 @@ def main():
             send({"messageID": 1, "scriptStates": [{"guid": "-1", "script": script, "ui": ""}]})
             t.join()
         elif cmd == "exec":
-            code = sys.argv[2]
-            t, _ = in_background(listen, 6, 5)
+            # Возврат значения TTS не присылает, поэтому печатаем результат сами
+            code = ("local function __vv() " + sys.argv[2] + " end "
+                    "print('Ответ: ' .. JSON.encode(__vv()))")
+            t, _ = in_background(listen, 6)
             send({"messageID": 3, "guid": "-1", "script": code})
             t.join()
         elif cmd == "listen":

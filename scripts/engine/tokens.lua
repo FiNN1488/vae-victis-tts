@@ -9,14 +9,20 @@ Tokens = {}
 Tokens.TAG_BASE = "vv_token_base"
 Tokens.TAG_STACK = "vv_token_stack"
 
--- Размеры (подобраны в игре; при изменении — проверить на столе)
-local BASE_SCALE = {0.55, 1, 0.55}
-local STACK_SCALE = {0.32, 1, 0.32}
-local STACK_LIFT = 0.25          -- высота низа столбика над столом
+-- Размеры подобраны в игре. Плашка при масштабе 1 — 3,08 × 2 (её ширина
+-- задаётся пропорциями картинки plate.png), жетон при масштабе 1 — 3,6.
+-- Координаты кнопок — в единицах плашки до масштаба: x от −1,54 до 1,54,
+-- z от −1 (к игроку) до 1. У кнопок TTS ось x зеркальная: «+x» — слева.
+local BASE_SCALE = {0.75, 1, 0.75}
+local STACK_SCALE = {0.26, 1, 0.26}
+local STACK_SHIFT = 0.12         -- столбик чуть дальше от игрока, чем середина плашки
+local STACK_LIFT = 0.15          -- высота низа столбика над столом
+local THICKNESS = 0.1            -- толщина одного жетона
+local FLIP = {0, 180, 0}         -- без разворота надписи на кнопках вверх ногами
 local BTN = {
-  label = {pos = {0, 0.3, 1.25},   w = 0,   h = 0,   font = 160},
-  minus = {pos = {-0.75, 0.3, -1.2}, w = 260, h = 220, font = 220},
-  plus  = {pos = {0.75, 0.3, -1.2},  w = 260, h = 220, font = 220},
+  label = {pos = {0, 0.2, -0.68},    w = 0,   h = 0,   font = 230},
+  minus = {pos = {1.12, 0.2, 0.16},  w = 420, h = 420, font = 380},
+  plus  = {pos = {-1.12, 0.2, 0.16}, w = 420, h = 420, font = 380},
 }
 
 local SPECTATORS = {"Grey", "Black"}
@@ -24,9 +30,9 @@ local SPECTATORS = {"Grey", "Black"}
 local function key(color, rid) return color .. "_" .. rid end
 
 -- Точка столбика ресурса номер i (по порядку resources.json)
-function Tokens.pos(color, i, lift)
+function Tokens.pos(color, i, lift, dz)
   local t = Data.layout.tokens
-  return Board.seatToWorld(color, t.x0 + (i - 1) * t.step, t.z, lift or 0)
+  return Board.seatToWorld(color, t.x0 + (i - 1) * t.step, t.z + (dz or 0), lift or 0)
 end
 
 -- Кому не показывать предмет
@@ -58,18 +64,19 @@ local function baseData(color, rid, i)
 end
 
 local function stackData(color, rid, i, n)
-  local p = Tokens.pos(color, i, STACK_LIFT)
+  local p = Tokens.pos(color, i, STACK_LIFT, STACK_SHIFT)
   local d = {
-    Name = "Custom_Token",
+    -- несколько жетонов TTS хранит как один предмет «столбик» с числом Number
+    Name = n > 1 and "Custom_Token_Stack" or "Custom_Token",
     Transform = {posX = p[1], posY = p[2], posZ = p[3], rotX = 0, rotY = Board.seatRot(color), rotZ = 0,
                  scaleX = STACK_SCALE[1], scaleY = STACK_SCALE[2], scaleZ = STACK_SCALE[3]},
     Nickname = Data.res[rid].name .. ": " .. n,
     Locked = true,
     CustomImage = {ImageURL = img(rid), ImageSecondaryURL = "", ImageScalar = 1, WidthScale = 0,
-                   CustomToken = {Thickness = 0.2, MergeDistancePixels = 15, StandUp = false, Stackable = true}},
+                   CustomToken = {Thickness = THICKNESS, MergeDistancePixels = 15, StandUp = false, Stackable = true}},
     Tags = {Tokens.TAG_STACK},
   }
-  if n > 1 then d.Number = n end   -- столбик из n жетонов одним предметом
+  if n > 1 then d.Number = n end
   return d
 end
 
@@ -81,13 +88,13 @@ end
 function Tokens.addButtons(base, color, rid)
   base.clearButtons()
   base.createButton({click_function = "vvTokenNoop", function_owner = Global, label = labelText(color, rid),
-    position = BTN.label.pos, width = BTN.label.w, height = BTN.label.h, font_size = BTN.label.font,
+    position = BTN.label.pos, rotation = FLIP, width = BTN.label.w, height = BTN.label.h, font_size = BTN.label.font,
     font_color = {0.96, 0.93, 0.86}})
   base.createButton({click_function = "vvTokenMinus", function_owner = Global, label = "−",
-    position = BTN.minus.pos, width = BTN.minus.w, height = BTN.minus.h, font_size = BTN.minus.font,
+    position = BTN.minus.pos, rotation = FLIP, width = BTN.minus.w, height = BTN.minus.h, font_size = BTN.minus.font,
     color = {0.23, 0.18, 0.13}, font_color = {0.96, 0.93, 0.86}, tooltip = "−1"})
   base.createButton({click_function = "vvTokenPlus", function_owner = Global, label = "+",
-    position = BTN.plus.pos, width = BTN.plus.w, height = BTN.plus.h, font_size = BTN.plus.font,
+    position = BTN.plus.pos, rotation = FLIP, width = BTN.plus.w, height = BTN.plus.h, font_size = BTN.plus.font,
     color = {0.23, 0.18, 0.13}, font_color = {0.96, 0.93, 0.86}, tooltip = "+1"})
 end
 

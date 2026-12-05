@@ -96,10 +96,10 @@ local function summaryPanel()
   return string.format([[
 <Button id="vvSummaryToggle" onClick="vvSummaryBtn" rectAlignment="UpperLeft" offsetXY="12 -12"
         width="170" height="32" fontSize="15">Сводка стола</Button>
-<Panel id="vvSummary" active="true" rectAlignment="UpperLeft" offsetXY="12 -50" width="%d" height="200"
+<Panel id="vvSummary" active="true" rectAlignment="UpperLeft" offsetXY="12 -50" width="%d" height="%d"
        color="rgba(0.10,0.08,0.06,0.92)" outline="#d4af37" outlineSize="1 1">
   <VerticalLayout padding="10 10 6 6" spacing="2" childForceExpandHeight="false" childAlignment="UpperLeft">%s</VerticalLayout>
-</Panel>]], width, table.concat(rows, "\n"))
+</Panel>]], width, UIx.summaryHeight(), table.concat(rows, "\n"))
 end
 
 -- Кнопки ведущего: видны всем, но нажать может только хозяин стола
@@ -134,7 +134,17 @@ function UIx.refreshPlayer(color)
   UI.setAttribute("pp_" .. color, "active", tostring(not S.started))
 end
 
+-- Высота сводки: заголовок + строка на каждого игрока
+function UIx.summaryHeight()
+  local n = 0
+  for _, s in ipairs(Data.seats) do
+    if S.players[s.color] then n = n + 1 end
+  end
+  return 40 + 26 * math.max(n, 1)
+end
+
 function UIx.refreshSummary()
+  UI.setAttribute("vvSummary", "height", tostring(UIx.summaryHeight()))
   local cols = summaryColumns()
   for _, s in ipairs(Data.seats) do
     UI.setAttribute("sr_" .. s.color, "active", tostring(S.players[s.color] ~= nil))

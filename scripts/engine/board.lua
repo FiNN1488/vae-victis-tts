@@ -135,8 +135,8 @@ function Board.build(force)
     local col = s.color
     local rot = Board.seatRot(col)
     for _, zone in ipairs(Data.layout.seat_zones) do
-      -- подпись у ближнего к игроку края зоны
-      local pos = Board.seatToWorld(col, zone.x, zone.z - zone.h / 2 - 0.35, 0.05)
+      -- подпись за дальним краем зоны (у ближнего края лежат жетоны)
+      local pos = Board.seatToWorld(col, zone.x, zone.z + zone.h / 2 + 0.25, 0.05)
       spawnText(pos, rot, zone.label, 22, {Board.TAG})
     end
     local sb = Data.layout.seat_board

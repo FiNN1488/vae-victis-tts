@@ -58,6 +58,8 @@ local function newObj(kind)
   o.createButton = function(b) table.insert(o.buttons, b) end
   o.editButton = function(b) for k, v in pairs(b) do if k ~= "index" then o.buttons[b.index + 1][k] = v end end end
   o.setInvisibleTo = function(list) o.hidden = list end
+  o.setPosition = function(p) o.pos = p end
+  o.setRotation = function(r) o.rot = r end
   _objects[o.guid] = o
   return o
 end
@@ -161,7 +163,7 @@ def main():
     g.onLoad("")
     check(g._lines > 0, "нарисованы линии зон")
     labels = len(to_py(lua.eval("getObjectsWithTag('vv_layout')")) or [])
-    check(labels == 6 * 4 + 6, f"подписи зон созданы ({labels})")
+    check(labels == 6 * 4 + 7, f"подписи зон созданы ({labels})")
     xml = g._ui.xml
     try:
         ET.fromstring("<root>" + xml + "</root>")
@@ -241,6 +243,27 @@ def main():
     board = lua.eval("getObjectFromGUID(S.board_guids.White)").text
     check(board == "Игрок1 — Генерал", f"табличка Белого: {board!r}")
     check(g.Util.xml('Скл<о>нн"ость&') == "Скл&lt;о&gt;нн&quot;ость&amp;", "экранирование текста для интерфейса")
+
+    print("Покровители сословий")
+    def holder(rid):
+        return lua.eval(f'S.patrons.{rid}.holder')
+    check(holder("army") == "White" and holder("church") == "Yellow",
+          "на старте Генерал держит армию, Епископ — церковь")
+    check(holder("aristocracy") == "center" and holder("people") == "center",
+          "жетоны сословий, которых нет за столом, — в центре")
+    check(lua.eval("S.patrons.wealth") is None, "жетона за Богатство нет")
+    lua.execute('click("Red", "aristocracy", 1)')
+    check(holder("aristocracy") == "Red", "Патриций обогнал всех по аристократии — жетон у него")
+    check("Покровитель: аристократия переходит" in list(to_py(g.S.log_public))[-1], "переход записан в лог")
+    lua.execute('click("White", "aristocracy", 1)')
+    check(holder("aristocracy") == "Red", "при равенстве жетон остаётся у прежнего владельца")
+    lua.execute('click("White", "aristocracy", 1)')
+    check(holder("aristocracy") == "White", "обогнал — жетон переходит")
+    check(g.Patrons.count("White") == 2, "у Белого 2 жетона")
+    lua.execute('S.winner = "White"; Patrons.updateAll()')
+    check(holder("army") == "center", "Победитель отдаёт жетон; у остальных равенство — в центр")
+    check(holder("aristocracy") == "Red", "жетон Победителя уходит следующему по Склонности")
+    lua.execute('S.winner = nil')
 
     print("Лог")
     body = tab_body(lua, "Лог партии")

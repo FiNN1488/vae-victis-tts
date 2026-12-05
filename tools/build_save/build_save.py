@@ -26,7 +26,7 @@ SAVE_NAME = "Горе Побеждённым"
 FILE_NAME = "VaeVictis.json"
 
 # Порядок склейки модулей важен: каждый следующий пользуется предыдущими
-MODULES = ["util", "data", "state", "seats", "log", "resources", "board", "cards", "tokens", "ui", "setup"]
+MODULES = ["util", "data", "state", "seats", "log", "resources", "board", "cards", "tokens", "patrons", "ui", "setup"]
 
 # Номер листа в TTS (CardID = номер*100 + ячейка). Не менять: номера попадут в сохранения.
 SHEET_KEYS = {"deck": 1, "spheres": 2, "class": 3, "law": 4, "portraits": 5}
@@ -102,8 +102,9 @@ def build_data():
         }
 
     tokens = {}
-    for name in ["base"] + [r["id"] for r in resources]:
-        tokens[name] = overrides.get("tokens", {}).get(name) or file_url(ROOT / "assets/tokens" / f"{name}.png")
+    names = ["base"] + [r["id"] for r in resources] + ["patron_" + r["id"] for r in resources if not r["hidden"]]
+    for name in names:
+        tokens[name] = overrides.get("tokens", {}).get(name) or file_url(ROOT / "assets/tokens" / ("plate.png" if name == "base" else f"{name}.png"))
 
     layout_text = json.dumps(layout, ensure_ascii=False, sort_keys=True)
     return {

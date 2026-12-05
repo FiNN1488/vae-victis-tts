@@ -82,6 +82,7 @@ function Setup.start(player)
   Setup.writeHeader()
   Setup.spawnTable()
   for _, color in ipairs(order) do Tokens.build(color) end
+  Patrons.setup()
   UIx.refreshAll()
   Board.refreshAll()
 end

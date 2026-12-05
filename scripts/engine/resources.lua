@@ -45,6 +45,7 @@ end
 -- Сюда подписываются интерфейс и планшет на столе
 function Res.changed(color, rid)
   if rid and Tokens and Tokens.refresh then Tokens.refresh(color, rid) end
+  if rid and not Data.res[rid].hidden and Patrons then Patrons.update(rid) end
   if UIx and UIx.refreshPlayer then UIx.refreshPlayer(color) end
   if UIx and UIx.refreshSummary then UIx.refreshSummary() end
   if Board and Board.refreshSeat then Board.refreshSeat(color) end

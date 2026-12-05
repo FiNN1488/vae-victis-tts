@@ -14,6 +14,7 @@ function onLoad(saved)
   S.board_guids = S.board_guids or {}
   S.token_bases = S.token_bases or {}
   S.token_stacks = S.token_stacks or {}
+  S.patrons = S.patrons or {}
 
   Board.drawLines()
   Board.build(false)

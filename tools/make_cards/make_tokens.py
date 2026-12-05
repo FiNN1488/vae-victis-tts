@@ -5,7 +5,7 @@
 
 Запуск из корня репозитория:
     python tools/make_cards/make_tokens.py
-Результат: assets/tokens/<ресурс>.png и assets/tokens/base.png
+Результат: assets/tokens/<ресурс>.png и assets/tokens/plate.png
 """
 import json
 import math
@@ -71,8 +71,26 @@ def token(res):
     return img
 
 
+def patron(res):
+    """Жетон Покровителя сословия: щит цвета сословия с тем же значком."""
+    img = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+
+    def shield(m):
+        return [(m, m), (SIZE - m, m), (SIZE - m, 140), (SIZE // 2, SIZE - m), (m, 140)]
+
+    d.polygon(shield(6), fill=GOLD)
+    d.polygon(shield(20), fill=hex_rgba(res["color"]))
+    small = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    draw_icon(ImageDraw.Draw(small), res.get("icon", ""), SIZE // 2)
+    small = small.resize((int(SIZE * 0.72), int(SIZE * 0.72)))
+    img.alpha_composite(small, (int(SIZE * 0.14), int(SIZE * 0.04)))
+    return img
+
+
 def base():
-    w, h = 256, 320
+    # широкая плашка: слева «−», в середине столбик, справа «+», снизу подпись
+    w, h = 400, 260
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     d.rounded_rectangle([2, 2, w - 3, h - 3], radius=22, fill=(43, 33, 24, 255), outline=GOLD, width=5)
@@ -86,7 +104,9 @@ def main():
     resources = json.loads((ROOT / "data/resources.json").read_text(encoding="utf-8"))["resources"]
     for r in resources:
         token(r).save(OUT / f"{r['id']}.png")
-    base().save(OUT / "base.png")
+        if not r["hidden"]:      # Покровители есть только у открытых Склонностей
+            patron(r).save(OUT / f"patron_{r['id']}.png")
+    base().save(OUT / "plate.png")
     print(f"Готово: {len(resources)} жетонов и подставка в {OUT}")
 
 
