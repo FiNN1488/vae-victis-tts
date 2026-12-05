@@ -129,12 +129,21 @@ function Play.onDrop(color, obj)
   local g = obj.getGUID()
   local origin = fromHand[g]
   fromHand[g] = nil
-  if not origin then return Fx.onMoved(color, obj) end
+  if not origin then
+    local c = cardOf(obj)
+    if inOwnClassZone(color, obj, c) then return Play.classBack(color, obj) end
+    return Fx.onMoved(color, obj)
+  end
   if recent[g] then return end
   recent[g] = true
   Wait.time(function() recent[g] = nil end, 1)
   if Play.handAt(obj.getPosition()) then return end      -- вернули в руку или переложили в другую
   if inOwnClassZone(origin, obj, cardOf(obj)) then return end  -- переложили внутри своей зоны
+  local oc = cardOf(obj)
+  if oc and oc.category == "class" and Board.inSeatZone(origin, "class", obj.getPosition(), 1.5) then
+    -- положили на край своей зоны: непонятно, разыграли или нет — возвращаем в зону
+    return back(obj, origin, "Положите карту подальше от зоны «Классовые карты» — или прямо в неё, чтобы не разыгрывать.")
+  end
   Play.start(origin, obj)
 end
 
@@ -229,17 +238,49 @@ local function isPlot(o)
   return c and c.duration == "plot"
 end
 
+-- Учёт заговоров: S.plots[цвет] = guid выложенного заговора;
+-- S.plot_wait[цвет] = true — заговор вернулся, новый только в следующий свой ход
+-- (ТЗ 3; до этого засчитывались только карты вне зоны — FiNN 06.12.2026 положил
+-- заговор на край зоны и смог выложить второй)
+local function plotOnTable(color)
+  local g = S.plots and S.plots[color]
+  local o = g and getObjectFromGUID(g)
+  if not o or Play.handAt(o.getPosition()) or Board.inSeatZone(color, "class", o.getPosition(), 0) then
+    if S.plots then S.plots[color] = nil end
+    return nil
+  end
+  return o
+end
+
 function Play.plotCheck(color, obj)
   if Fx.holderAt(obj.getPosition()) ~= color then
     return "Заговор кладут перед собой, на своё поле."
   end
-  for _, o in ipairs(getObjectsWithTag("vv_card")) do
-    if o ~= obj and isPlot(o) and not o.held_by_color and Tokens.inField(color, o.getPosition())
-       and not Board.inSeatZone(color, "class", o.getPosition()) and not Play.handAt(o.getPosition()) then
-      return "Перед вами уже лежит заговор. Новый можно выложить, когда тот вернётся к вам."
-    end
+  local o = plotOnTable(color)
+  if o and o ~= obj then
+    return "Перед вами уже лежит заговор. Новый можно выложить, когда тот вернётся к вам, — в следующий свой ход."
+  end
+  if S.plot_wait and S.plot_wait[color] then
+    return "Заговор уже возвращался к вам в этот ход. Новый можно выложить в следующий свой ход."
   end
   return nil
+end
+
+-- Классовую карту положили обратно в свою зону: лицом вверх; заговор — вернулся
+function Play.classBack(color, obj)
+  local c = cardOf(obj)
+  obj.setRotation({0, Board.cardRot(color), 0})
+  if c.duration == "plot" and S.plots and S.plots[color] == obj.getGUID() then
+    S.plots[color] = nil
+    S.plot_wait = S.plot_wait or {}
+    S.plot_wait[color] = true
+    Log.add(Log.who(color) .. " забирает заговор обратно. Новый — в следующий свой ход.")
+  end
+end
+
+-- Начало хода игрока: снова можно выложить заговор
+function Play.newTurn(color)
+  if S.plot_wait then S.plot_wait[color] = nil end
 end
 
 -- Раскрытие заговора: игрок перевернул его лицом вверх (клавиша F)
@@ -260,6 +301,8 @@ function Play.done(color, obj, c, rid, cost)
     -- название не пишем: что за заговор, знает только хозяин
     obj.setLock(false)
     obj.setRotation({0, Board.cardRot(color), 180})
+    S.plots = S.plots or {}
+    S.plots[color] = obj.getGUID()
     Log.add(Log.who(color) .. " выкладывает заговор рубашкой вверх.")
     clearPending(color)
     return

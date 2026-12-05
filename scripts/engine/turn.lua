@@ -87,6 +87,7 @@ function Turn.begin(color)
   end
   S.turn = Util.int(S.turn) + 1
   S.current = color
+  Play.newTurn(color)
   Log.add("Начало хода: " .. Log.who(color) .. ".")
   Turn.income(color)
   UIx.refreshTurn()
