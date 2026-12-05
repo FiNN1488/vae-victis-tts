@@ -40,6 +40,22 @@ function Data.classByName(name)
   return nil
 end
 
+-- Ресурс по полному названию («Склонность армии»): так сферы указывают свой доход
+function Data.resourceByName(name)
+  for _, r in ipairs(Data.resources) do
+    if r.name == name or r.short == name then return r end
+  end
+  return nil
+end
+
+-- Ресурс сословия по типу карты («Военное» → армия) или nil
+function Data.estateResource(cardType)
+  for _, r in ipairs(Data.resources) do
+    if r.estate ~= "" and r.estate == cardType then return r end
+  end
+  return nil
+end
+
 -- Классовые карты класса: список id с повторами по числу в комплекте
 function Data.classCardIds(classId)
   local cl = Data.class[classId]

@@ -1,12 +1,17 @@
 {
-  "_comment": "Числа из правил (ТЗ 2.2, 2.3, 2.5, 2.6, 4). Меняются здесь, код их не знает.",
+  "_comment": "Числа и названия из правил (ТЗ 2.2, 2.3, 2.5, 2.6, 4). Меняются здесь, код их не знает. universal_resource — чем можно платить почти за всё (Влияние); council_type и winner_type — типы карт Совета и Победителя; sphere_income — доход сферы за ход, если у сферы не указан свой.",
   "start_each": 3,
   "start_class_bonus": 3,
   "start_hand": 6,
   "hand_limit": 7,
   "throne_threshold": 30,
   "max_permanents_per_author": 2,
+  "max_spheres": 6,
   "laws_stock": 20,
   "min_players": 3,
-  "max_players": 6
+  "max_players": 6,
+  "universal_resource": "influence",
+  "council_type": "Совет",
+  "winner_type": "Победитель",
+  "sphere_income": 1
 }
