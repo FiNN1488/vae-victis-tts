@@ -13,6 +13,7 @@ Play = {}
 Pay = {}
 
 local fromHand = {}   -- [guid карты] = цвет руки, из которой её взяли
+local recent = {}     -- [guid] = true: карта только что сыграна (TTS иногда шлёт событие дважды)
 
 ---------------------------------------------------------------------------
 -- Кто чем платит (ТЗ 2.5)
@@ -63,6 +64,7 @@ local function cardOf(obj)
 end
 
 local function back(obj, color, msg)
+  recent[obj.getGUID()] = nil
   Piles.toHand(obj, color)
   if msg then Seats.tell(Player[color], msg) end
 end
@@ -108,7 +110,9 @@ function Play.onDrop(color, obj)
   local g = obj.getGUID()
   local origin = fromHand[g]
   fromHand[g] = nil
-  if not origin then return end
+  if not origin or recent[g] then return end
+  recent[g] = true
+  Wait.time(function() recent[g] = nil end, 1)
   if Play.handAt(obj.getPosition()) then return end      -- вернули в руку или переложили в другую
   Play.start(origin, obj)
 end

@@ -121,8 +121,14 @@ local function hostPanel()
 </Panel>]], esc(UIx.zeroLabel()))
 end
 
+-- Надпись на кнопке: в TTS у кнопки это атрибут text (UI.setValue её не меняет —
+-- проверено в игре 05.12.2026)
+function UIx.setButtonText(id, text)
+  UI.setAttribute(id, "text", text)
+end
+
 function UIx.refreshHost()
-  UI.setValue("vvZero", UIx.zeroLabel())
+  UIx.setButtonText("vvZero", UIx.zeroLabel())
 end
 
 ---------------------------------------------------------------------------
@@ -183,7 +189,7 @@ function UIx.ask(color, title, options, callback)
   for i = 1, UIx.DLG_MAX do
     local id = "dlg_" .. color .. "_" .. i
     UI.setAttribute(id, "active", tostring(options[i] ~= nil))
-    if options[i] then UI.setValue(id, options[i]) end
+    if options[i] then UIx.setButtonText(id, options[i]) end
   end
   UI.setAttribute("dlg_" .. color, "height", tostring(80 + 40 * math.min(#options, UIx.DLG_MAX)))
   UI.setAttribute("dlg_" .. color, "active", "true")
