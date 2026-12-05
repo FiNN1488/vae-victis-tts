@@ -22,7 +22,7 @@
   ],
   "seat_board": {"x": 0.0, "z": -0.25},
   "tokens": {"z": 1.2, "x0": -6.25, "step": 2.5},
-  "patrons": {"z": 2.85, "x0": -4.5, "step": 3.0},
+  "patrons": {"z": 2.85},
   "field": {"half_x": 8.6, "z_min": -0.8, "z_max": 12.7},
   "center_zones": [
     {"id": "deck",      "label": "Колода",         "x": -5.4, "z": 2.2,  "w": 2.8, "h": 3.8},

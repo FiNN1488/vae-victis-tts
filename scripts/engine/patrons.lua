@@ -34,8 +34,10 @@ function Patrons.spot(holder, rid)
     local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
     return Board.centerToWorld(z.x - 0.65 + col * 1.3, z.z + 0.9 - row * 1.8, 0.2), 0
   end
-  local L = Data.layout.patrons
-  return Board.seatToWorld(holder, L.x0 + (i - 1) * L.step, L.z, 0.2), Board.seatRot(holder)
+  -- у игрока щит лежит над столбиком жетонов своего сословия
+  local t = Data.layout.tokens
+  local x = t.x0 + (Tokens.index(rid) - 1) * t.step
+  return Board.seatToWorld(holder, x, Data.layout.patrons.z, 0.2), Board.seatRot(holder)
 end
 
 local function label(rid)
