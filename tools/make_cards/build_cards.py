@@ -167,7 +167,10 @@ def main():
                 continue
 
             note = (row.get("Заметки") or "").strip()
-            out_of_turn = "Вне очереди" in note
+            effect = (row.get("Эффект") or "").strip()
+            # «Вне очереди» пишется в начале текста карты (раздел 5 ТЗ),
+            # у старых строк — в заметках; учитываем оба места
+            out_of_turn = effect.startswith("Вне очереди") or "Вне очереди" in note
             duration = duration_of(row.get("Длительность"))
 
             if layer == "База":
