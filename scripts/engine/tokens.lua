@@ -3,11 +3,13 @@
 -- Влияние и Богатство (подставка и столбик) видны только владельцу;
 -- Богатство Победителя видно всем, пока он на троне.
 -- Числа хранит Res; столбик показывает их и пересоздаётся при изменении.
--- Жетоны живые: игрок снимает жетоны со своего столбика рукой и
---   кладёт на такой же столбик другого игрока — это передача;
---   бросает на стол мимо столбиков — жетоны уходят в банк;
---   возвращает на свой столбик — ничего не меняется.
--- Брать жетоны с чужих столбиков нельзя: они сразу возвращаются.
+-- Жетоны живые: игрок берёт свои жетоны рукой и кладёт
+--   в рамки своего поля — ничего не меняется, жетоны лежат там и остаются его;
+--   на поле другого игрока — жетоны уходят этому игроку;
+--   сбоку от себя — уходят соседу с той стороны;
+--   перед собой ближе к центру стола — уходят в банк;
+--   за себя (к краю стола) — возвращаются в столбик.
+-- Брать жетоны с чужого поля нельзя: они сразу возвращаются.
 Tokens = {}
 
 Tokens.TAG_BASE = "vv_token_base"
@@ -123,6 +125,34 @@ function Tokens.plateAt(pos)
   return nil
 end
 
+-- Лежит ли точка на поле игрока
+function Tokens.inField(color, pos)
+  local f = Data.layout.field
+  local x, z = Board.worldToSeat(color, pos[1] or pos.x, pos[3] or pos.z)
+  return math.abs(x) <= f.half_x and z >= f.z_min and z <= f.z_max
+end
+
+-- Чьё поле под точкой (только участники партии)
+function Tokens.fieldAt(pos)
+  for _, color in ipairs(S.order) do
+    if Tokens.inField(color, pos) then return color end
+  end
+  return nil
+end
+
+-- Жетоны ресурса, лежащие на поле игрока россыпью (не в столбике на подставке)
+function Tokens.loose(color, rid)
+  local i = Tokens.index(rid)
+  local out = {}
+  for _, o in ipairs(getObjectsWithTag("vv_res_" .. rid)) do
+    if o.getGUID() ~= S.token_stacks[key(color, rid)] and not o.held_by_color then
+      local pos = o.getPosition()
+      if Tokens.inField(color, pos) and not Tokens.inPlate(color, i, pos) then table.insert(out, o) end
+    end
+  end
+  return out
+end
+
 -- Ресурс жетона по метке vv_res_<id>
 function Tokens.ridOf(obj)
   for _, r in ipairs(Data.resources) do
@@ -147,7 +177,14 @@ function Tokens.respawnStack(color, rid)
   for _, o in ipairs(getObjectsWithTag("vv_res_" .. rid)) do
     if not o.held_by_color and Tokens.inPlate(color, i0, o.getPosition()) then o.destruct() end
   end
+  -- жетоны россыпью на поле тоже считаются: в столбике — остальные
   local n = Res.get(color, rid)
+  local loose = 0
+  for _, o in ipairs(Tokens.loose(color, rid)) do
+    local q = quantity(o)
+    if loose + q > n then o.destruct() else loose = loose + q end
+  end
+  n = n - loose
   if n <= 0 then return end
   local i = Tokens.index(rid)
   Cards.spawn(stackData(color, rid, i, n), function(o)
@@ -207,6 +244,13 @@ function Tokens.restore()
     local color, rid = k:match("^(%a+)_(%a+)$")
     if o and color then o.setInvisibleTo(Tokens.hiddenFrom(color, rid)) end
   end
+  -- жетоны россыпью на полях: скрытие тоже не сохраняется
+  for _, r in ipairs(Data.resources) do
+    for _, o in ipairs(getObjectsWithTag("vv_res_" .. r.id)) do
+      local owner = Tokens.fieldAt(o.getPosition())
+      if owner then o.setInvisibleTo(Tokens.hiddenFrom(owner, r.id)) end
+    end
+  end
 end
 
 -- Нажатие на − или + у подставки
@@ -228,14 +272,21 @@ end
 ---------------------------------------------------------------------------
 local pickedFrom = {}   -- [guid жетона в руке] = {color, rid}
 
+-- Убрать жетон из руки. Метку снимаем сразу: TTS удаляет предмет только
+-- в конце кадра, и иначе его успели бы посчитать в пересчёте столбика.
+local function consume(obj)
+  for _, r in ipairs(Data.resources) do obj.removeTag("vv_res_" .. r.id) end
+  obj.destruct()
+end
+
 function Tokens.onPickUp(playerColor, obj)
   if not obj.hasTag(Tokens.TAG_STACK) then return end
   local rid = Tokens.ridOf(obj)
-  local color, plateRid = Tokens.plateAt(obj.getPosition())
-  if not (rid and color and plateRid == rid) then return end
+  local color = Tokens.fieldAt(obj.getPosition())
+  if not (rid and color) then return end
   if playerColor ~= color then
-    -- чужие жетоны: вернуть на место
-    obj.destruct()
+    -- жетоны с чужого поля: вернуть хозяину
+    consume(obj)
     Tokens.respawnStack(color, rid)
     Seats.tell(Player[playerColor], "Это жетоны другого игрока — брать их нельзя.")
     return
@@ -244,19 +295,56 @@ function Tokens.onPickUp(playerColor, obj)
   obj.setInvisibleTo(Tokens.hiddenFrom(color, rid))
 end
 
+-- Сосед участника с той стороны: side = 1 — справа, −1 — слева
+function Tokens.neighbor(color, side)
+  local n = #S.order
+  for i, c in ipairs(S.order) do
+    if c == color then
+      local j = ((i - 1 + side) % n) + 1
+      if S.order[j] ~= color then return S.order[j] end
+    end
+  end
+  return nil
+end
+
+-- Куда попали жетоны, брошенные игроком from в точку pos:
+-- "own" — своё поле, "back" — за себя, "bank" — центр, или цвет получателя
+function Tokens.dropTarget(from, pos)
+  local owner = Tokens.fieldAt(pos)
+  if owner == from then return "own" end
+  if owner then return owner end
+  local f = Data.layout.field
+  local x, z = Board.worldToSeat(from, pos[1] or pos.x, pos[3] or pos.z)
+  local wx, wz = pos[1] or pos.x, pos[3] or pos.z
+  local fromCenter = math.sqrt(wx * wx + wz * wz)
+  if fromCenter < Data.layout.seat_radius - f.z_max then return "bank" end   -- середина стола
+  if math.abs(x) > f.half_x then
+    return Tokens.neighbor(from, x > 0 and 1 or -1) or "bank"
+  end
+  if z > f.z_max then return "bank" end
+  return "back"
+end
+
 function Tokens.onDrop(playerColor, obj)
   local from = pickedFrom[obj.getGUID()]
   if not from then return end
   pickedFrom[obj.getGUID()] = nil
   local n = quantity(obj)
-  local to, toRid = Tokens.plateAt(obj.getPosition())
-  obj.destruct()                       -- дальше жетоны покажет пересозданный столбик
-  if to == from.color and toRid == from.rid then
-    Tokens.respawnStack(from.color, from.rid)            -- вернул на место
-  elseif to and toRid == from.rid then
-    Res.transfer(from.color, to, from.rid, n, "передаёт")
-  else
+  local pos = obj.getPosition()
+  local target = Tokens.dropTarget(from.color, pos)
+  if target == "own" then
+    -- на своём поле: на свою подставку — в столбик, иначе пусть лежит
+    if Tokens.inPlate(from.color, Tokens.index(from.rid), pos) then consume(obj) end
+    Tokens.respawnStack(from.color, from.rid)   -- столбик = всего минус россыпь
+    return
+  end
+  consume(obj)                       -- дальше жетоны покажут пересозданные столбики
+  if target == "back" then
+    Tokens.respawnStack(from.color, from.rid)
+  elseif target == "bank" then
     local old, new = Res.change(from.color, from.rid, -n, "сдал жетоны в банк")
     if old == new then Tokens.respawnStack(from.color, from.rid) end
+  else
+    Res.transfer(from.color, target, from.rid, n, "передаёт")
   end
 end
