@@ -6,8 +6,8 @@
 (классовые карты), добавляет 24 сферы влияния из data/spheres.csv и
 пустой шаблон закона. Строки слоёв «Модуль», «Расширение», «Убрана»
 в базовую колоду не идут. Печатные поля карты берутся как есть; поля движка
-эффектов (on_play и т.п.) пока пустые — они заполняются на этапе 4,
-все карты по умолчанию в ручном режиме ("automation": "manual").
+эффектов (automation, on_play и т.п.) берутся из data/effects.json; карта,
+которой там нет, остаётся в ручном режиме ("automation": "manual").
 
 Запуск:  python tools/make_cards/build_cards.py
 """
@@ -19,6 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CATALOG = ROOT / "data" / "catalog.csv"
 OUT = ROOT / "data" / "cards.json"
+EFFECTS = ROOT / "data" / "effects.json"
 
 # --- Цвета рамок по типу карты (ТЗ 9.1). Церковь — светлое серебро, чтобы
 #     белая рамка была видна на светлой карте. ---
@@ -265,10 +266,22 @@ def main():
         note="Шаблон для карт Кодекса. Нужно не меньше 20 штук.",
     ))
 
+    # --- Эффекты для движка (этап 4): data/effects.json поверх пустых полей ---
+    effects = json.loads(EFFECTS.read_text(encoding="utf-8"))
+    known = {c["id"] for c in cards}
+    for cid, fx in effects.items():
+        if cid.startswith("_"):
+            continue
+        if cid not in known:
+            raise SystemExit(f"effects.json: нет карты с id {cid}")
+        for c in cards:
+            if c["id"] == cid:
+                c.update(fx)
+
     data = {
         "game": "Горе Побеждённым",
         "source": "собрано из data/catalog.csv (слой «База» и «Классовая») + data/spheres.csv + шаблон закона",
-        "note": "Поля движка (on_play, on_turn_start, while_active, on_leave) заполняются на этапе 4; пока automation=manual.",
+        "note": "Поля движка (automation, place, on_play, on_turn_start, buttons и др.) берутся из data/effects.json.",
         "cards": cards,
     }
 

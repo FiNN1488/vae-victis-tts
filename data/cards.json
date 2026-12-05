@@ -1,7 +1,7 @@
 {
   "game": "Горе Побеждённым",
   "source": "собрано из data/catalog.csv (слой «База» и «Классовая») + data/spheres.csv + шаблон закона",
-  "note": "Поля движка (on_play, on_turn_start, while_active, on_leave) заполняются на этапе 4; пока automation=manual.",
+  "note": "Поля движка (automation, place, on_play, on_turn_start, buttons и др.) берутся из data/effects.json.",
   "cards": [
     {
       "id": "prisyaga-voysk",
@@ -18,11 +18,26 @@
       "border_color": "#c0392b",
       "note": "Изюминка: присяга связывает руки. Сгорает при падении трона.",
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
-      "on_turn_start": [],
+      "on_turn_start": [
+        {
+          "op": "change",
+          "who": "holder",
+          "res": "army",
+          "n": 1
+        },
+        {
+          "op": "change",
+          "who": "me",
+          "res": "influence",
+          "n": 1
+        }
+      ],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "place": "winner",
+      "manual_note": "Запрет играть военные карты против Победителя — следят игроки."
     },
     {
       "id": "dezertirstvo",
@@ -39,11 +54,20 @@
       "border_color": "#c0392b",
       "note": "Бывш. «Разжалование». Изюминка: солдаты уходят к вам.",
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
-      "on_turn_start": [],
+      "on_turn_start": [
+        {
+          "op": "transfer",
+          "from": "holder",
+          "to": "me",
+          "res": "army",
+          "n": 1
+        }
+      ],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "place": "target"
     },
     {
       "id": "rekviziciya",
@@ -56,15 +80,22 @@
       "duration": "instant",
       "short_label": "Раз.",
       "out_of_turn": false,
-      "text": "Заберите одну сферу любого игрока себе. Если у вас уже есть сфера этого вида, захваченная уходит в сброс.",
+      "text": "Заберите одну сферу любого игрока себе. Если у вас уже 6 сфер, одну свою (на выбор) уберите в сброс.",
       "border_color": "#c0392b",
       "note": "Армия забирает силой.",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "take_sphere"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "precheck": [
+        "other_sphere"
+      ]
     },
     {
       "id": "podderzhka-armii",
@@ -81,11 +112,33 @@
       "border_color": "#c0392b",
       "note": "",
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
-      "on_turn_start": [],
+      "on_turn_start": [
+        {
+          "op": "if_res",
+          "who": "me",
+          "res": "wealth",
+          "n": 1,
+          "then": [
+            {
+              "op": "change",
+              "who": "me",
+              "res": "wealth",
+              "n": -1
+            },
+            {
+              "op": "change",
+              "who": "me",
+              "res": "army",
+              "n": 1
+            }
+          ]
+        }
+      ],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "place": "self"
     },
     {
       "id": "voennyy-tribunal",
@@ -102,11 +155,19 @@
       "border_color": "#c0392b",
       "note": "Отмена «силой»: только действующие эффекты.",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "remove_permanent",
+          "scope": "any"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "precheck": [
+        "any_permanent"
+      ]
     },
     {
       "id": "brachnyy-soyuz",
@@ -123,11 +184,26 @@
       "border_color": "#8e44ad",
       "note": "Изюминка: наследство.",
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
-      "on_turn_start": [],
+      "on_turn_start": [
+        {
+          "op": "change",
+          "who": "holder",
+          "res": "aristocracy",
+          "n": 1
+        },
+        {
+          "op": "change",
+          "who": "me",
+          "res": "influence",
+          "n": 1
+        }
+      ],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "place": "winner",
+      "manual_note": "5 Влияния при падении трона — этап 5."
     },
     {
       "id": "sluhi-pri-dvore",
@@ -144,11 +220,20 @@
       "border_color": "#8e44ad",
       "note": "Изюминка: слух ползёт.",
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
-      "on_turn_start": [],
+      "on_turn_start": [
+        {
+          "op": "change",
+          "who": "holder",
+          "res": "aristocracy",
+          "n": -1
+        }
+      ],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "place": "target",
+      "manual_note": "Переложить на другого игрока — перетащите карту на его поле в конце своего хода."
     },
     {
       "id": "rodovye-zemli",
@@ -165,11 +250,13 @@
       "border_color": "#8e44ad",
       "note": "Единственная защита сфер.",
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "place": "sphere_own",
+      "protects_sphere": true
     },
     {
       "id": "obvineniya-v-korrupcii",
@@ -186,8 +273,31 @@
       "border_color": "#8e44ad",
       "note": "",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "choose_player",
+          "prompt": "Кого обвинить в коррупции?"
+        },
+        {
+          "op": "choose_resource",
+          "as": "r",
+          "from": "open",
+          "prompt": "Какую Склонность цель теряет (−3)?"
+        },
+        {
+          "op": "change",
+          "who": "target",
+          "res": "$r",
+          "n": -3
+        },
+        {
+          "op": "change",
+          "who": "me",
+          "res": "wealth",
+          "n": 3
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": []
@@ -207,11 +317,44 @@
       "border_color": "#8e44ad",
       "note": "",
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
-      "on_turn_start": [],
+      "on_turn_start": [
+        {
+          "op": "choose_resource",
+          "as": "r",
+          "from": "all",
+          "prompt": "«Шантаж»: какой ресурс жертва платит вам (1)?"
+        },
+        {
+          "op": "transfer",
+          "from": "holder",
+          "to": "me",
+          "res": "$r",
+          "n": 1
+        }
+      ],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "place": "target",
+      "buttons": [
+        {
+          "label": "Откупиться: 6",
+          "who": "holder",
+          "own_turn": true,
+          "pay": [
+            {
+              "res": "influence",
+              "n": 6
+            },
+            {
+              "res": "aristocracy",
+              "n": 6
+            }
+          ],
+          "discard": true
+        }
+      ]
     },
     {
       "id": "verhovnyy-sud",
@@ -232,7 +375,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Голосование и «Канцелярия» — этап 5."
     },
     {
       "id": "sponsorstvo",
@@ -249,11 +393,28 @@
       "border_color": "#c9a227",
       "note": "Изюминка: деньги верны только власти.",
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
-      "on_turn_start": [],
+      "on_turn_start": [
+        {
+          "op": "transfer",
+          "from": "me",
+          "to": "holder",
+          "res": "wealth",
+          "n": 1
+        },
+        {
+          "op": "transfer",
+          "from": "holder",
+          "to": "me",
+          "res": "influence",
+          "n": 1
+        }
+      ],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "place": "winner",
+      "manual_note": "Переход к новому Победителю — этап 5."
     },
     {
       "id": "vykup",
@@ -270,11 +431,23 @@
       "border_color": "#c9a227",
       "note": "Враждебное поглощение.",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "buyout",
+          "price": 5
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "precheck": [
+        "other_sphere"
+      ],
+      "requires": {
+        "res": "wealth",
+        "n": 5
+      }
     },
     {
       "id": "finansovye-mahinacii",
@@ -291,11 +464,35 @@
       "border_color": "#c9a227",
       "note": "Убран выбор «Влияние/Богатство».",
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "place": "self",
+      "buttons": [
+        {
+          "label": "Сбросить карты за Богатство",
+          "who": "author",
+          "own_turn": true,
+          "once_per_turn": true,
+          "do": [
+            {
+              "op": "discard_choose",
+              "who": "me",
+              "max": 3,
+              "as": "n",
+              "prompt": "Какие карты сбросить (до 3)? Каждая даст +1 Богатства."
+            },
+            {
+              "op": "change",
+              "who": "me",
+              "res": "wealth",
+              "n": "$n"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "hleba-i-zrelisch",
@@ -312,8 +509,38 @@
       "border_color": "#c9a227",
       "note": "Бывш. «Литургия» (фин.). Лимит против эксплойта.",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "choose_number",
+          "as": "n",
+          "min": 0,
+          "max": {
+            "min": [
+              5,
+              {
+                "res": "wealth"
+              }
+            ]
+          },
+          "step": 1,
+          "prompt": "Сколько Богатства потратить на зрелища (до 5)?"
+        },
+        {
+          "op": "change",
+          "who": "me",
+          "res": "wealth",
+          "n": {
+            "neg": "$n"
+          }
+        },
+        {
+          "op": "change",
+          "who": "me",
+          "res": "people",
+          "n": "$n"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": []
@@ -333,11 +560,41 @@
       "border_color": "#b8c0c8",
       "note": "Изюминка: отречение церкви.",
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
-      "on_turn_start": [],
+      "on_turn_start": [
+        {
+          "op": "change",
+          "who": "holder",
+          "res": "church",
+          "n": 1
+        },
+        {
+          "op": "change",
+          "who": "me",
+          "res": "influence",
+          "n": 1
+        }
+      ],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "place": "winner",
+      "buttons": [
+        {
+          "label": "Отозвать признание",
+          "who": "author",
+          "own_turn": true,
+          "do": [
+            {
+              "op": "change",
+              "who": "holder",
+              "res": "church",
+              "n": -3
+            }
+          ],
+          "discard": true
+        }
+      ]
     },
     {
       "id": "anafema",
@@ -354,11 +611,20 @@
       "border_color": "#b8c0c8",
       "note": "Изюминка: проклятие заразно.",
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
-      "on_turn_start": [],
+      "on_turn_start": [
+        {
+          "op": "change",
+          "who": "holder",
+          "res": "church",
+          "n": -1
+        }
+      ],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "place": "target",
+      "manual_note": "−1 церкви тем, кто помогает проклятому, — следят игроки."
     },
     {
       "id": "desyatina",
@@ -375,11 +641,20 @@
       "border_color": "#b8c0c8",
       "note": "Церковь кормится, не отнимая.",
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "place": "sphere_any",
+      "on_sphere_income": [
+        {
+          "op": "change",
+          "who": "me",
+          "res": "wealth",
+          "n": 1
+        }
+      ]
     },
     {
       "id": "liturgiya",
@@ -396,8 +671,43 @@
       "border_color": "#b8c0c8",
       "note": "",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "choose_number",
+          "as": "n",
+          "min": 0,
+          "max": {
+            "res": "influence"
+          },
+          "step": 2,
+          "prompt": "Сколько Влияния потратить (чётное число)? Каждые 2 — +1 народа и +1 церкви."
+        },
+        {
+          "op": "change",
+          "who": "me",
+          "res": "influence",
+          "n": {
+            "neg": "$n"
+          }
+        },
+        {
+          "op": "change",
+          "who": "me",
+          "res": "people",
+          "n": {
+            "half": "$n"
+          }
+        },
+        {
+          "op": "change",
+          "who": "me",
+          "res": "church",
+          "n": {
+            "half": "$n"
+          }
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": []
@@ -417,11 +727,19 @@
       "border_color": "#b8c0c8",
       "note": "Новый эффект: защита от Шантажа, Анафемы и т.п.",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "remove_permanent",
+          "scope": "foreign_on_me"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "precheck": [
+        "foreign_permanent_on_me"
+      ]
     },
     {
       "id": "plebiscit",
@@ -438,11 +756,26 @@
       "border_color": "#27ae60",
       "note": "Изюминка: толпа переменчива.",
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
-      "on_turn_start": [],
+      "on_turn_start": [
+        {
+          "op": "change",
+          "who": "holder",
+          "res": "people",
+          "n": 1
+        },
+        {
+          "op": "change",
+          "who": "me",
+          "res": "influence",
+          "n": 1
+        }
+      ],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "place": "winner",
+      "manual_note": "Переход карты к игроку с большей Склонностью народа — этап 5."
     },
     {
       "id": "pamflety",
@@ -459,11 +792,40 @@
       "border_color": "#27ae60",
       "note": "Изюминка: толпа подхватывает.",
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
-      "on_turn_start": [],
+      "on_turn_start": [
+        {
+          "op": "change",
+          "who": "holder",
+          "res": "people",
+          "n": -1
+        }
+      ],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "place": "target",
+      "buttons": [
+        {
+          "label": "1 Влияния: цель −1 народа",
+          "who": "any",
+          "own_turn": true,
+          "pay": [
+            {
+              "res": "influence",
+              "n": 1
+            }
+          ],
+          "do": [
+            {
+              "op": "change",
+              "who": "holder",
+              "res": "people",
+              "n": -1
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "podzhog",
@@ -480,11 +842,18 @@
       "border_color": "#27ae60",
       "note": "Народ не забирает, а жжёт.",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "destroy_sphere"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "precheck": [
+        "other_sphere"
+      ]
     },
     {
       "id": "peticiya-naroda",
@@ -501,11 +870,20 @@
       "border_color": "#27ae60",
       "note": "",
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
-      "on_turn_start": [],
+      "on_turn_start": [
+        {
+          "op": "change",
+          "who": "holder",
+          "res": "people",
+          "n": -1
+        }
+      ],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "place": "center",
+      "manual_note": "Требование озвучивают в чате; когда оно выполнено — перетащите карту в «Сброс»."
     },
     {
       "id": "manifest-o-svobodah",
@@ -526,7 +904,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Кодекс — этап 5."
     },
     {
       "id": "veto",
@@ -543,11 +922,12 @@
       "border_color": "#7f8c8d",
       "note": "Единственная универсальная отмена: предупреждает, а «Военный трибунал» снимает уже действующее.",
       "timing": "immediate",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "cancels": true
     },
     {
       "id": "chrezvychaynaya-mera",
@@ -568,7 +948,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Законы — этап 5."
     },
     {
       "id": "taynyy-ukaz",
@@ -589,7 +970,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Кодекс — этап 5."
     },
     {
       "id": "konfiskaciya",
@@ -610,7 +992,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Собственность трона — этап 5."
     },
     {
       "id": "gvardiya",
@@ -629,11 +1012,13 @@
       "owner_class": "Генерал",
       "set_copies": 1,
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "guard": true,
+      "manual_note": "Генерал может забрать карту в любой момент — просто перетащите её."
     },
     {
       "id": "dolg",
@@ -656,7 +1041,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Голосование — этап 5."
     },
     {
       "id": "kancelyariya",
@@ -679,7 +1065,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Законы — этап 5."
     },
     {
       "id": "blagoslovenie",
@@ -702,7 +1089,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Кодекс — этап 5."
     },
     {
       "id": "pravo-krovi",
@@ -731,7 +1119,8 @@
       "condition": [],
       "on_success": [],
       "on_fail": [],
-      "after_reveal": "return_to_owner"
+      "after_reveal": "return_to_owner",
+      "manual_note": "Заговор и война — этапы 5–6."
     },
     {
       "id": "kuluarnyy-sgovor",
@@ -760,7 +1149,8 @@
       "condition": [],
       "on_success": [],
       "on_fail": [],
-      "after_reveal": "return_to_owner"
+      "after_reveal": "return_to_owner",
+      "manual_note": "Заговор и голосование — этап 5."
     },
     {
       "id": "yad-v-kubke",
@@ -789,7 +1179,8 @@
       "condition": [],
       "on_success": [],
       "on_fail": [],
-      "after_reveal": "return_to_owner"
+      "after_reveal": "return_to_owner",
+      "manual_note": "Заговор и трон — этап 5."
     },
     {
       "id": "generalnoe-srazhenie",
@@ -810,7 +1201,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Гражданская война — этап 6."
     },
     {
       "id": "perebezhchik",
@@ -831,7 +1223,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Гражданская война — этап 6."
     },
     {
       "id": "voennye-postavki",
@@ -852,7 +1245,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Гражданская война — этап 6."
     },
     {
       "id": "svyaschennaya-voyna",
@@ -873,7 +1267,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Гражданская война — этап 6."
     },
     {
       "id": "kto-ne-s-nami-tot-protiv-nas",
@@ -894,7 +1289,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Гражданская война — этап 6."
     },
     {
       "id": "soldaty-u-dverey",
@@ -915,7 +1311,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Голосование — этап 5."
     },
     {
       "id": "lobbi",
@@ -936,7 +1333,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Голосование — этап 5."
     },
     {
       "id": "s-amvona",
@@ -957,7 +1355,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Голосование — этап 5."
     },
     {
       "id": "referendum",
@@ -978,7 +1377,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Голосование — этап 5."
     },
     {
       "id": "sozhzhenie-ukazov",
@@ -999,7 +1399,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Кодекс — этап 5."
     },
     {
       "id": "precedent",
@@ -1020,7 +1421,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Кодекс — этап 5."
     },
     {
       "id": "privilegiya",
@@ -1041,7 +1443,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Кодекс — этап 5."
     },
     {
       "id": "greh-gordyni",
@@ -1062,7 +1465,8 @@
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "manual_note": "Кодекс — этап 5."
     },
     {
       "id": "reviziya",
@@ -1079,11 +1483,25 @@
       "border_color": "#c9a227",
       "note": "Финансы заглядывают в скрытый кошелёк. Тормоз для Патриция.",
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
-      "on_turn_start": [],
+      "on_turn_start": [
+        {
+          "op": "change",
+          "who": "holder",
+          "res": "wealth",
+          "n": -1
+        },
+        {
+          "op": "peek_res",
+          "who": "holder",
+          "res": "wealth",
+          "to": "me"
+        }
+      ],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "place": "target"
     },
     {
       "id": "doneseniya",
@@ -1100,8 +1518,14 @@
       "border_color": "#2980b9",
       "note": "Общие действия: разыгрывает любой, включая Победителя, только за Влияние.",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "draw",
+          "who": "me",
+          "n": 2
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": []
@@ -1121,8 +1545,13 @@
       "border_color": "#2980b9",
       "note": "",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "scout",
+          "n": 3
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": []
@@ -1142,11 +1571,18 @@
       "border_color": "#2980b9",
       "note": "",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "archive"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": []
+      "on_leave": [],
+      "precheck": [
+        "discard_not_empty"
+      ]
     },
     {
       "id": "smena-kursa",
@@ -1163,8 +1599,21 @@
       "border_color": "#2980b9",
       "note": "Решает проблему застрявших карт войны.",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "discard_choose",
+          "who": "me",
+          "max": 99,
+          "as": "n",
+          "prompt": "Какие карты сбросить? Столько же возьмёте из колоды."
+        },
+        {
+          "op": "draw",
+          "who": "me",
+          "n": "$n"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": []
@@ -1184,8 +1633,18 @@
       "border_color": "#2980b9",
       "note": "",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "choose_player",
+          "prompt": "Кто сбрасывает случайную карту?"
+        },
+        {
+          "op": "discard_random",
+          "who": "target",
+          "n": 1
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": []
@@ -1205,8 +1664,17 @@
       "border_color": "#2980b9",
       "note": "",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "choose_player",
+          "prompt": "С кем обменяться случайной картой?"
+        },
+        {
+          "op": "swap_random",
+          "with": "target"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": []
@@ -1226,8 +1694,17 @@
       "border_color": "#8e44ad",
       "note": "Рост аристократии. Знатен тот, у кого есть земля.",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "change",
+          "who": "me",
+          "res": "aristocracy",
+          "n": {
+            "count": "my_spheres"
+          }
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": []

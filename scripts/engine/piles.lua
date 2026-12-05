@@ -96,6 +96,21 @@ function Piles.draw(color, retry)
   return true
 end
 
+-- Карту из колоды — под низ колоды. Своей команды у TTS нет: вынимаем карту,
+-- кладём на место колоды, колоду — сверху, и склеиваем стопку.
+function Piles.toBottom(deck, guid)
+  local p = deck.getPosition()
+  local rot = deck.getRotation()
+  deck.takeObject({guid = guid, position = {p.x, p.y + 4, p.z}, smooth = false, callback_function = function(card)
+    local d = Piles.pile("deck") or deck
+    local dp = d.getPosition()
+    card.setRotation(rot)
+    card.setPosition({dp.x, dp.y, dp.z})
+    d.setPosition({dp.x, dp.y + 1, dp.z})
+    Wait.time(function() group({card, d}) end, 0.5)
+  end})
+end
+
 -- Карту со стола — в сброс, лицом вверх, на верх стопки
 function Piles.discard(card)
   local pile = Piles.pile("discard")

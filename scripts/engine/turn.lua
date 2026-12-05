@@ -1,6 +1,6 @@
 -- Ход игрока (ТЗ 2.3, 2.4, 6.3).
 -- Начало хода: доход сфер и жетонов Покровителей, «Цена нуля» (если включена),
--- напоминание о постоянных картах, добор 1 карты.
+-- постоянные карты перед игроком и в центре (engine/fx.lua), добор 1 карты.
 -- Конец хода: кнопка «Ход окончен» проверяет предел руки и передаёт ход.
 -- Ход идёт по часовой стрелке (каждый передаёт ход игроку слева).
 -- Первого игрока модуль выбирает случайно.
@@ -42,10 +42,16 @@ end
 
 -- Доход в начале хода
 function Turn.income(color)
-  for _, c in ipairs(Turn.spheres(color)) do
-    local r = Data.resourceByName(c.resource)
-    if r then
-      Res.change(color, r.id, Util.int(c.income or Data.rules.sphere_income), "сфера «" .. c.name .. "»")
+  local seen = {}
+  for _, o in ipairs(Play.spheresOf(color)) do
+    local c = Data.card[o.getGMNotes()]
+    if c and not seen[c.id] then
+      seen[c.id] = true
+      local r = Data.resourceByName(c.resource)
+      if r then
+        Res.change(color, r.id, Util.int(c.income or Data.rules.sphere_income), "сфера «" .. c.name .. "»")
+        Fx.sphereIncome(o)        -- карты, лежащие на сфере («Десятина»)
+      end
     end
   end
   local n = Patrons.count(color)
@@ -60,32 +66,6 @@ function Turn.income(color)
     if k > 0 then
       Res.change(color, universal(), -k, "«Цена нуля»: Склонностей на нуле — " .. k)
     end
-  end
-end
-
--- Постоянные карты, которые должны сработать (ТЗ 2.4). Эффекты карт
--- появятся на этапе 4 — пока модуль только напоминает о них.
-local function permanentNames(test)
-  local out = {}
-  for _, o in ipairs(getObjectsWithTag("vv_card")) do
-    local c = Data.card[o.getGMNotes()]
-    if c and c.duration == "permanent" and c.category ~= "sphere" and not o.held_by_color
-        and test(o.getPosition()) then
-      table.insert(out, "«" .. c.name .. "»")
-    end
-  end
-  table.sort(out)
-  return out
-end
-
-function Turn.remindPermanents(color)
-  local mine = permanentNames(function(pos) return Tokens.inField(color, pos) end)
-  local center = permanentNames(function(pos) return Piles.inCenter("center", pos) end)
-  local parts = {}
-  if #mine > 0 then table.insert(parts, "перед игроком — " .. table.concat(mine, ", ")) end
-  if #center > 0 then table.insert(parts, "в центре — " .. table.concat(center, ", ")) end
-  if #parts > 0 then
-    Log.add("Постоянные карты срабатывают (" .. table.concat(parts, "; ") .. ") — эффекты пока применяются вручную.")
   end
 end
 
@@ -109,9 +89,11 @@ function Turn.begin(color)
   S.current = color
   Log.add("Начало хода: " .. Log.who(color) .. ".")
   Turn.income(color)
-  Turn.remindPermanents(color)
-  Piles.draw(color)
   UIx.refreshTurn()
+  -- постоянные карты могут спросить автора (например, «Шантаж») — добор после них
+  Fx.turnStart(color, function()
+    if S.current == color then Piles.draw(color) end
+  end)
   broadcastToAll("Ходит " .. Seats.name(color) .. ".", {0.83, 0.69, 0.22})
 end
 

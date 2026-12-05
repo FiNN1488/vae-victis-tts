@@ -26,7 +26,7 @@ SAVE_NAME = "Горе Побеждённым"
 FILE_NAME = "VaeVictis.json"
 
 # Порядок склейки модулей важен: каждый следующий пользуется предыдущими
-MODULES = ["util", "data", "state", "seats", "log", "resources", "board", "cards", "tokens", "patrons", "piles", "turn", "play", "ui", "setup"]
+MODULES = ["util", "data", "state", "seats", "log", "resources", "board", "cards", "tokens", "patrons", "piles", "fx", "turn", "play", "ui", "setup"]
 
 # Номер листа в TTS (CardID = номер*100 + ячейка). Не менять: номера попадут в сохранения.
 SHEET_KEYS = {"deck": 1, "spheres": 2, "class": 3, "law": 4, "portraits": 5}
@@ -71,7 +71,21 @@ def to_lua(v, indent=0):
 # ---------- данные ----------
 
 def file_url(path):
-    return "file:///" + str(path).replace("\\", "/")
+    """Ссылка на картинку с диска. TTS запоминает картинку по имени файла и
+    не перечитывает изменённый файл с тем же именем, поэтому кладём копию
+    в build/img с отпечатком содержимого в имени: изменилась картинка —
+    изменилось имя."""
+    import hashlib
+    import shutil
+    path = Path(path)
+    digest = hashlib.sha1(path.read_bytes()).hexdigest()[:8]
+    img_dir = ROOT / "build" / "img"
+    img_dir.mkdir(parents=True, exist_ok=True)
+    rel = path.relative_to(ROOT).with_suffix("")
+    target = img_dir / (("_".join(rel.parts)) + "-" + digest + path.suffix)
+    if not target.exists():
+        shutil.copyfile(path, target)
+    return "file:///" + str(target).replace("\\", "/")
 
 
 def build_data():

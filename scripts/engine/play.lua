@@ -5,10 +5,11 @@
 --   классовая карта — бесплатно, остаётся, где положили;
 --   остальные — окно «Чем платите?» с допустимыми способами по таблице 2.5.
 -- Отмена или нехватка ресурса — карта возвращается в руку.
--- После оплаты разовая карта уходит в сброс, постоянная остаётся, где
--- её положили. Лимит постоянных карт — по автору (классовые и сферы не в счёт):
--- положил лишнюю — сам выбирает, какую свою старую убрать в сброс.
--- Эффекты карт применяются вручную до этапа 4.
+-- Перед оплатой проверяется, куда положена постоянная карта и есть ли на столе
+-- то, на что карта действует (engine/fx.lua). После оплаты у карт из колоды —
+-- окно «Вето», затем эффект. Разовая карта уходит в сброс, постоянная остаётся,
+-- где её положили. Лимит постоянных карт — по автору (классовые и сферы не в
+-- счёт): положил лишнюю — сам выбирает, какую свою старую убрать в сброс.
 Play = {}
 Pay = {}
 
@@ -110,7 +111,8 @@ function Play.onDrop(color, obj)
   local g = obj.getGUID()
   local origin = fromHand[g]
   fromHand[g] = nil
-  if not origin or recent[g] then return end
+  if not origin then return Fx.onMoved(color, obj) end
+  if recent[g] then return end
   recent[g] = true
   Wait.time(function() recent[g] = nil end, 1)
   if Play.handAt(obj.getPosition()) then return end      -- вернули в руку или переложили в другую
@@ -143,31 +145,46 @@ function Play.start(color, obj)
     return
   end
   local why = Pay.forbidden(color, c)
+  if not why and c.cancels then why = Fx.vetoAllowed(color) end
+  if not why and c.category ~= "sphere" then
+    local _, placeErr = Fx.checkPlace(color, obj, c)
+    why = placeErr or Fx.precheck(color, c)
+  end
   if why then
     back(obj, color, why)
     return
   end
 
-  if c.category == "sphere" then return Play.sphere(color, obj, c) end
+  if c.category == "sphere" then
+    S.pending = S.pending or {}
+    S.pending[color] = obj.getGUID()
+    return Play.placeSphere(color, obj, function() clearPending(color) end, c)
+  end
 
   local cost = Util.int(c.cost)
   local opts = Pay.options(color, c)
   if cost <= 0 or #opts == 0 then return Play.done(color, obj, c, nil, 0) end
 
+  -- сколько нужно иметь: цена + то, что карта потребует сверх цены (requires)
+  local req = c.requires
   local can = {}
   for _, rid in ipairs(opts) do
-    if Res.get(color, rid) >= cost then table.insert(can, rid) end
+    local need = cost + ((req and req.res == rid) and Util.int(req.n) or 0)
+    local extraOk = not req or req.res == rid or Res.get(color, req.res) >= Util.int(req.n)
+    if Res.get(color, rid) >= need and extraOk then table.insert(can, rid) end
   end
   if #can == 0 then
     local names = {}
     for _, rid in ipairs(opts) do table.insert(names, Data.res[rid].short) end
-    back(obj, color, string.format("Не хватает ресурсов на %s: нужно %d (%s).", name, cost, table.concat(names, " или ")))
+    local extra = req and string.format(" и ещё %d (%s) на эффект", Util.int(req.n), Data.res[req.res].short) or ""
+    back(obj, color, string.format("Не хватает ресурсов на %s: нужно %d (%s)%s.", name, cost, table.concat(names, " или "), extra))
     return
   end
 
   S.pending = S.pending or {}
   S.pending[color] = obj.getGUID()
   obj.setLock(true)
+  if c.cancels then Fx.pauseWindow(true) end   -- окно «Вето» ждёт, пока игрок платит
   local labels = {}
   for _, rid in ipairs(can) do
     table.insert(labels, string.format("Заплатить %d — %s (у вас %d)", cost, Data.res[rid].short, Res.get(color, rid)))
@@ -175,59 +192,78 @@ function Play.start(color, obj)
   table.insert(labels, "Отмена — вернуть карту в руку")
   UIx.ask(color, name .. " — цена " .. cost .. ". Чем платите?", labels, function(i)
     local rid = can[i]
-    if not rid then return Play.cancel(color) end
-    if Res.get(color, rid) < cost then
+    if not rid or Res.get(color, rid) < cost then
+      if rid then Seats.tell(Player[color], "Ресурса уже не хватает — карта возвращена в руку.") end
       Play.cancel(color)
-      Seats.tell(Player[color], "Ресурса уже не хватает — карта возвращена в руку.")
+      if c.cancels then Fx.pauseWindow(false) end
       return
     end
     Play.done(color, obj, c, rid, cost)
   end)
 end
 
--- Оплата прошла (или карта бесплатная): лог, списание, куда карта уходит
+-- Оплата прошла (или карта бесплатная): лог, списание, окно «Вето», эффект
 function Play.done(color, obj, c, rid, cost)
   local name = "«" .. c.name .. "»"
   local kind = c.duration == "permanent" and "постоянная" or (c.duration == "plot" and "заговор" or "разовая")
   local paid = rid and (", платит " .. costText(cost, rid)) or ", бесплатно"
-  Log.add(string.format("%s разыгрывает %s (%s, %s)%s. Эффект пока применяется вручную.",
-    Log.who(color), name, c.type, kind, paid))
+  Log.add(string.format("%s разыгрывает %s (%s, %s)%s.", Log.who(color), name, c.type, kind, paid))
   if rid then Res.change(color, rid, -cost, "оплата " .. name) end
   obj.setLock(false)
 
-  if c.category == "class" then return clearPending(color) end
-  if c.duration == "permanent" then
-    return Play.permanent(color, obj, c)
+  -- «Вето»: отменяет карту, на которую отвечает
+  if c.cancels then
+    local r = S.react
+    clearPending(color)
+    if r then
+      local target = getObjectFromGUID(r.guid)
+      Log.add(string.format("%s накладывает «Вето» на «%s» — эффект отменён, карта уходит в сброс, цена не возвращается.",
+        Log.who(color), Data.card[r.id].name))
+    end
+    Fx.veto(color)
+    Wait.time(function() Piles.discard(obj) end, 1.5)
+    return
   end
-  clearPending(color)
-  Wait.time(function() Piles.discard(obj) end, 1.5)
+
+  -- классовые карты: без окна «Вето», постоянные — на учёт (вне лимита)
+  if c.category == "class" then
+    if c.duration == "permanent" then
+      return Fx.register(color, obj, c, function() clearPending(color) end)
+    end
+    return Fx.play(color, obj, c, function() clearPending(color) end)
+  end
+
+  Fx.window(color, obj, c, function(ok)
+    if not ok then
+      clearPending(color)
+      Wait.time(function() Piles.discard(obj) end, 1)
+      return
+    end
+    if c.duration == "permanent" then return Play.permanent(color, obj, c) end
+    Fx.play(color, obj, c, function()
+      clearPending(color)
+      Wait.time(function() Piles.discard(obj) end, 1.5)
+    end)
+  end)
 end
 
--- Свои постоянные карты на столе (по автору), кроме карты skip
+-- Свои постоянные карты на столе (по автору, без классовых), кроме карты skip
 function Play.permanentsOf(color, skip)
   local out = {}
-  for g, info in pairs(S.permanents or {}) do
-    local o = getObjectFromGUID(g)
-    local gone = not o or Play.handAt(o.getPosition()) or Piles.inCenter("discard", o.getPosition())
-        or Piles.inCenter("deck", o.getPosition())
-    if gone then
-      S.permanents[g] = nil
-    elseif info.author == color and g ~= skip then
-      table.insert(out, {guid = g, obj = o, id = info.id})
+  for _, e in ipairs(Fx.permanents()) do
+    if e.info.author == color and e.guid ~= skip and not e.info.class then
+      table.insert(out, {guid = e.guid, obj = e.obj, id = e.info.id})
     end
   end
-  table.sort(out, function(a, b) return a.guid < b.guid end)
   return out
 end
 
 function Play.permanent(color, obj, c)
-  S.permanents = S.permanents or {}
   local g = obj.getGUID()
   local mine = Play.permanentsOf(color, g)
   local limit = Util.int(Data.rules.max_permanents_per_author)
   local function register()
-    S.permanents[g] = {author = color, id = c.id}
-    clearPending(color)
+    Fx.register(color, obj, c, function() clearPending(color) end)
   end
   if #mine < limit then return register() end
 
@@ -237,6 +273,7 @@ function Play.permanent(color, obj, c)
     #mine), labels, function(i)
     local m = mine[i] or mine[1]
     S.permanents[m.guid] = nil
+    m.obj.clearButtons()
     Piles.discard(m.obj)
     Log.add(string.format("%s убирает в сброс свою постоянную карту «%s» (лимит %d).",
       Log.who(color), Data.card[m.id].name, limit))
@@ -277,43 +314,48 @@ local function freeSpot(color, spheres)
   return Play.sphereSpot(color, #spheres)
 end
 
--- Сфера: бесплатно, любых видов, но не больше лимита (ТЗ 2.5).
--- Лимит набран — игрок выбирает, какую свою сферу убрать в сброс.
-function Play.sphere(color, obj, c)
+-- Положить сферу obj перед игроком color: бесплатно, любых видов, но не больше
+-- лимита (ТЗ 2.5). Лимит набран — игрок выбирает, какую свою сферу убрать.
+-- newCard — данные карты, если сферу только что сыграли с руки (для лога).
+function Play.placeSphere(color, obj, done, newCard)
   local g = obj.getGUID()
   local mine = Play.spheresOf(color, g)
   local limit = Util.int(Data.rules.max_spheres)
-  local function put()
+  local function logNew()
+    if not newCard then return end
+    local r = Data.resourceByName(newCard.resource)
+    Log.add(string.format("%s кладёт сферу «%s»%s.", Log.who(color), newCard.name,
+      r and (" (+" .. Util.int(newCard.income or Data.rules.sphere_income) .. " " .. r.short .. " в начале хода)") or ""))
+  end
+  if #mine < limit then
+    obj.setLock(false)
     obj.setRotation({0, Board.cardRot(color), 0})
     obj.setPositionSmooth(freeSpot(color, mine), false, true)
-    local r = Data.resourceByName(c.resource)
-    Log.add(string.format("%s кладёт сферу «%s»%s.", Log.who(color), c.name,
-      r and (" (+" .. Util.int(c.income or Data.rules.sphere_income) .. " " .. r.short .. " в начале хода)") or ""))
-    clearPending(color)
+    logNew()
+    return done and done()
   end
-  if #mine < limit then return put() end
 
-  S.pending = S.pending or {}
-  S.pending[color] = g
   obj.setLock(true)
   local labels = {}
   for _, o in ipairs(mine) do
     local mc = Data.card[o.getGMNotes()]
     table.insert(labels, "Убрать «" .. (mc and mc.name or "?") .. "»")
   end
+  local cname = Data.card[obj.getGMNotes()] and Data.card[obj.getGMNotes()].name or "?"
   UIx.ask(color, string.format("У вас уже %d сфер (больше нельзя). Какую убрать в сброс вместо «%s»?",
-    #mine, c.name), labels, function(i)
+    #mine, cname), labels, function(i)
     local old = mine[i] or mine[1]
     local oc = Data.card[old.getGMNotes()]
     local spot = old.getPosition()
+    for _, e in ipairs(Fx.permanents()) do
+      if e.info.on == old.getGUID() then Fx.removePermanent(e, color, " — её сфера ушла в сброс") end
+    end
     Piles.discard(old)
     Log.add(string.format("%s убирает в сброс сферу «%s» (лимит %d).", Log.who(color), oc and oc.name or "?", limit))
     obj.setLock(false)
     obj.setRotation({0, Board.cardRot(color), 0})
     obj.setPositionSmooth({spot.x or spot[1], (spot.y or spot[2]) + 0.5, spot.z or spot[3]}, false, true)
-    local r = Data.resourceByName(c.resource)
-    Log.add(string.format("%s кладёт сферу «%s»%s.", Log.who(color), c.name,
-      r and (" (+" .. Util.int(c.income or Data.rules.sphere_income) .. " " .. r.short .. " в начале хода)") or ""))
-    clearPending(color)
+    logNew()
+    if done then done() end
   end)
 end
