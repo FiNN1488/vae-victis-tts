@@ -110,7 +110,19 @@ def blank_effects():
     }
 
 
+def timing_of(mechanic, text, out_of_turn):
+    """Момент розыгрыша (ТЗ 7.2) по механике и тексту карты."""
+    if not out_of_turn:
+        return "own_turn"
+    if mechanic == "Война":
+        return "war_after_reveal" if "после раскрытия" in text.lower() else "war_before_reveal"
+    if mechanic == "Голосование":
+        return "vote"
+    return "immediate"
+
+
 def make_card(**kw):
+    out_of_turn = kw.get("out_of_turn", False)
     card = {
         "id": kw["id"],
         "name": kw["name"],
@@ -120,15 +132,17 @@ def make_card(**kw):
         "cost": kw["cost"],
         "copies": kw["copies"],
         "duration": kw["duration"],
-        "short_label": short_label(kw["duration"]),
-        "out_of_turn": kw.get("out_of_turn", False),
+        # Сферы и законы — не «разыгранные постоянные карты» (лимит 2 на них
+        # не распространяется), поэтому пометку Пост./Раз. им не печатаем.
+        "short_label": kw.get("label", short_label(kw["duration"])),
+        "out_of_turn": out_of_turn,
         "text": kw["text"],
         "border_color": kw["border_color"],
         "note": kw.get("note", ""),
     }
+    card.update(kw.get("extra", {}))
     card.update(blank_effects())
-    if kw.get("out_of_turn"):
-        card["timing"] = kw.get("timing", "immediate")
+    card["timing"] = timing_of(card["mechanic"], card["text"], out_of_turn)
     return card
 
 
@@ -183,16 +197,20 @@ def main():
                 if cid in seen:
                     cid = f"{cid}-{len(seen)}"
                 seen.add(cid)
+                # Сколько штук в комплекте класса: «2 шт.» в заметках, иначе 1
+                m = re.search(r"(\d+)\s*шт", note)
+                set_copies = int(m.group(1)) if m else 1
                 cards.append(make_card(
                     id=cid, name=name, type=ctype_raw,
                     mechanic=(row.get("Механика") or "").strip(),
                     category="class",
                     cost=int_or(row.get("Стоимость"), 0),
-                    copies=0,
+                    copies=0,  # в общую колоду не входят
                     duration=duration, out_of_turn=out_of_turn,
                     text=(row.get("Эффект") or "").strip(),
                     border_color=color,
                     note=(f"Класс: {cls}. " + note).strip(),
+                    extra={"owner_class": cls, "set_copies": set_copies},
                 ))
 
     # --- Сферы влияния (из data/spheres.csv) ---
@@ -213,17 +231,19 @@ def main():
                 id=cid, name=sph_name, type="Сфера",
                 mechanic="Сфера влияния", category="sphere",
                 cost=0, copies=int_or(row.get("Копий в колоде"), 1),
-                duration="permanent",
+                duration="permanent", label="",
                 text=f"В начале вашего хода: {income}.",
                 border_color=color,
                 note=(f"Ресурс: {resource}.{starter}").strip(),
+                extra={"resource": resource,
+                       "starter_class": "" if owner in ("", "—") else owner},
             ))
 
     # --- Пустой шаблон закона ---
     cards.append(make_card(
         id="zakon-shablon", name="Закон", type="Закон",
         mechanic="Кодекс", category="law",
-        cost=0, copies=0, duration="permanent",
+        cost=0, copies=0, duration="permanent", label="",
         text="(Пустая карта. Текст закона вписывает Победитель.)",
         border_color="#2c3e50",
         note="Шаблон для карт Кодекса. Нужно не меньше 20 штук.",
@@ -246,6 +266,20 @@ def main():
     for cat, n in by_cat.items():
         print(f"  {cat}: {n}")
     print(f"Всего копий в колоде (сумма 'copies'): {total_copies}")
+
+    # --- Самопроверка против ТЗ (раздел 4) ---
+    problems = []
+    n_action = by_cat["deck"] + by_cat["common_action"]
+    if n_action != 50:
+        problems.append(f"карт колоды без сфер {n_action}, по ТЗ 50")
+    if by_cat["sphere"] != 24:
+        problems.append(f"сфер {by_cat['sphere']}, по ТЗ 24")
+    if total_copies != 154:
+        problems.append(f"копий в колоде {total_copies}, по ТЗ 154")
+    if problems:
+        print("ВНИМАНИЕ, расхождение с ТЗ: " + "; ".join(problems))
+    else:
+        print("Проверка: состав колоды совпадает с ТЗ (50 + 24 сферы = 154 копии).")
 
 
 if __name__ == "__main__":

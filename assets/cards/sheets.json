@@ -1,0 +1,122 @@
+{
+  "card_size": [
+    500,
+    700
+  ],
+  "sheets": {
+    "deck": {
+      "file": "sheets/deck.png",
+      "back": "backs/back_deck.png",
+      "cols": 10,
+      "rows": 6,
+      "cards": [
+        "prisyaga-voysk",
+        "dezertirstvo",
+        "rekviziciya",
+        "podderzhka-armii",
+        "voennyy-tribunal",
+        "brachnyy-soyuz",
+        "sluhi-pri-dvore",
+        "rodovye-zemli",
+        "obvineniya-v-korrupcii",
+        "shantazh",
+        "verhovnyy-sud",
+        "sponsorstvo",
+        "vykup",
+        "finansovye-mahinacii",
+        "hleba-i-zrelisch",
+        "priznanie-imperatora",
+        "anafema",
+        "desyatina",
+        "liturgiya",
+        "indulgenciya",
+        "plebiscit",
+        "pamflety",
+        "podzhog",
+        "peticiya-naroda",
+        "manifest-o-svobodah",
+        "veto",
+        "chrezvychaynaya-mera",
+        "taynyy-ukaz",
+        "konfiskaciya",
+        "generalnoe-srazhenie",
+        "perebezhchik",
+        "voennye-postavki",
+        "svyaschennaya-voyna",
+        "kto-ne-s-nami-tot-protiv-nas",
+        "soldaty-u-dverey",
+        "lobbi",
+        "s-amvona",
+        "referendum",
+        "sozhzhenie-ukazov",
+        "precedent",
+        "privilegiya",
+        "greh-gordyni",
+        "reviziya",
+        "doneseniya",
+        "razvedka",
+        "arhiv",
+        "smena-kursa",
+        "perehvat",
+        "podmetnoe-pismo",
+        "rodoslovnaya"
+      ]
+    },
+    "spheres": {
+      "file": "sheets/spheres.png",
+      "back": "backs/back_deck.png",
+      "cols": 10,
+      "rows": 3,
+      "cards": [
+        "kazarmy",
+        "arsenal",
+        "voennyy-lager",
+        "voennaya-administraciya",
+        "shkoly",
+        "bolnica",
+        "ploschad",
+        "rynok",
+        "cerkvi",
+        "monastyri",
+        "kladbische",
+        "hramy",
+        "balnye-zaly",
+        "opernye-teatry",
+        "kuluary",
+        "sady",
+        "bordeli",
+        "traktiry",
+        "lombardy",
+        "igralnye-doma",
+        "triumfalnaya-arka",
+        "biblioteka",
+        "dvorec",
+        "dorogi"
+      ]
+    },
+    "class": {
+      "file": "sheets/class.png",
+      "back": "backs/back_class.png",
+      "cols": 8,
+      "rows": 1,
+      "cards": [
+        "gvardiya",
+        "dolg",
+        "kancelyariya",
+        "blagoslovenie",
+        "pravo-krovi",
+        "kuluarnyy-sgovor",
+        "yad-v-kubke"
+      ]
+    },
+    "law": {
+      "file": "sheets/law.png",
+      "back": "backs/back_law.png",
+      "cols": 1,
+      "rows": 1,
+      "cards": [
+        "zakon-shablon"
+      ]
+    }
+  }
+}
