@@ -315,6 +315,24 @@ def main():
     before = g.Res.get("Red", "army")
     lua.execute('local x, z = seatXZ("White", 0, 6); handMove("White", "Red", "army", 1, x, z)')
     check(g.Res.get("Red", "army") == before, "чужие жетоны брать нельзя")
+    print("Кнопка «Взять жетон» у Влияния")
+    infl = g.Res.get("White", "influence")
+    check(lua.eval('#baseOf("White", "influence").buttons') == 4, "у Влияния есть кнопка «Взять жетон»")
+    check(lua.eval('#baseOf("White", "army").buttons') == 3, "у Склонностей её нет")
+    lua.execute('vvTokenTake(baseOf("White", "influence"), "White")')
+    check(g.Res.get("White", "influence") == infl, "взял жетон — Влияние не изменилось, жетон ещё ваш")
+    check(lua.eval('#Tokens.loose("White", "influence")') == 1, "жетон лежит рядом на поле")
+    sq = lua.eval('(function() local o = stackOf("White", "influence") if not o then return 0 end local q = o.getQuantity() return q < 1 and 1 or q end)()')
+    check(sq == infl - 1, "в столбике на один меньше")
+    lua.execute('vvTokenTake(baseOf("White", "influence"), "Red")')
+    check(lua.eval('#Tokens.loose("White", "influence")') == 1, "чужой игрок взять не может")
+    # тот же жетон руками на поле Красного
+    lua.execute('''local t = Tokens.loose("White", "influence")[1]
+      t.held_by_color = "White"; onObjectPickUp("White", t)
+      local x, z = seatXZ("Red", 0, 6); t.pos = {x = x, y = 2, z = z}; t.held_by_color = nil
+      onObjectDrop("White", t)''')
+    check(g.Res.get("White", "influence") == infl - 1, "отложенный жетон передан Красному")
+
     lua.execute('S.players.White.res.army = 7; Tokens.respawnStack("White", "army")')
     lua.execute('S.players.Red.res.army = 3; S.players.Yellow.res.army = 3; Tokens.respawnStack("Red", "army"); Tokens.respawnStack("Yellow", "army"); Patrons.updateAll()')
 
@@ -355,7 +373,7 @@ def main():
     # та же игра перезагружена: предметы на месте, а кнопки игра не хранит
     lua.execute("for _, o in pairs(_objects) do o.buttons = {} end")
     g.onLoad(saved)
-    check(lua.eval('#baseOf("Red", "wealth").buttons') == 3, "после загрузки кнопки на подставках созданы заново")
+    check(lua.eval('#baseOf("Red", "wealth").buttons') == 4, "после загрузки кнопки на подставках созданы заново")
 
     print("Конец партии")
     lua.execute('vvEndBtn(makePlayer("White", true))')

@@ -3,6 +3,9 @@
 -- Влияние и Богатство стоят в «скрытой зоне» TTS цвета владельца:
 -- всё внутри неё видит только он. У Победителя зона Богатства убирается.
 -- Числа хранит Res; столбик показывает их и пересоздаётся при изменении.
+-- Со спрятанного столбика TTS снимать жетоны не даёт, поэтому у Влияния
+-- и Богатства есть кнопка «Взять жетон»: она кладёт один жетон рядом,
+-- на поле игрока (виден всем), дальше с ним обращаются как с любым жетоном.
 -- Жетоны живые: игрок берёт свои жетоны рукой и кладёт
 --   в рамки своего поля — ничего не меняется, жетоны лежат там и остаются его;
 --   на поле другого игрока — жетоны уходят этому игроку;
@@ -29,7 +32,9 @@ local BTN = {
   label = {pos = {0, 0.2, -0.68},    w = 0,   h = 0,   font = 200},
   minus = {pos = {1.12, 0.2, 0.16},  w = 420, h = 420, font = 380},
   plus  = {pos = {-1.12, 0.2, 0.16}, w = 420, h = 420, font = 380},
+  take  = {pos = {0, 0.2, 1.3},      w = 1300, h = 300, font = 190},
 }
+local TAKE_Z = -0.3   -- куда кнопка «Взять жетон» кладёт жетон: за подставками, вне скрытой зоны
 
 local PLATE_HALF = {1.25, 0.85}
 local ZONE_SIZE = {2.5, 4.0, 1.7}  -- скрытая зона над подставкой: ширина, высота, глубина  -- полуширина и полуглубина подставки (с запасом) в координатах места
@@ -95,6 +100,12 @@ function Tokens.addButtons(base, color, rid)
   base.createButton({click_function = "vvTokenPlus", function_owner = Global, label = "+",
     position = BTN.plus.pos, rotation = FLIP, width = BTN.plus.w, height = BTN.plus.h, font_size = BTN.plus.font,
     color = {0.23, 0.18, 0.13}, font_color = {0.96, 0.93, 0.86}, tooltip = "+1"})
+  if Data.res[rid].hidden then
+    base.createButton({click_function = "vvTokenTake", function_owner = Global, label = "Взять жетон",
+      position = BTN.take.pos, rotation = FLIP, width = BTN.take.w, height = BTN.take.h, font_size = BTN.take.font,
+      color = {0.23, 0.18, 0.13}, font_color = {0.96, 0.93, 0.86},
+      tooltip = "Положить один жетон рядом, чтобы передать или сдать его"})
+  end
 end
 
 local function getObj(guid) return guid and getObjectFromGUID(guid) or nil end
@@ -351,4 +362,29 @@ function Tokens.onDrop(playerColor, obj)
   else
     Res.transfer(from.color, target, from.rid, n, "передаёт")
   end
+end
+
+-- Кнопка «Взять жетон» у скрытого ресурса: один жетон из столбика ложится
+-- на поле игрока рядом с подставкой. Ресурс не меняется — жетон всё ещё его.
+function Tokens.take(obj, playerColor)
+  local info = S.token_bases[obj.getGUID()]
+  if not info then return end
+  if playerColor ~= info.color then
+    Seats.tell(Player[playerColor], "Это не ваши жетоны.")
+    return
+  end
+  local color, rid = info.color, info.rid
+  local inStack = Res.get(color, rid)
+  for _, o in ipairs(Tokens.loose(color, rid)) do inStack = inStack - quantity(o) end
+  if inStack <= 0 then
+    Seats.tell(Player[playerColor], "В столбике не осталось жетонов.")
+    return
+  end
+  local t = Data.layout.tokens
+  local i = Tokens.index(rid)
+  local p = Board.seatToWorld(color, t.x0 + (i - 1) * t.step, TAKE_Z, 0.6)
+  local d = stackData(color, rid, i, 1)
+  d.Transform.posX, d.Transform.posY, d.Transform.posZ = p[1], p[2], p[3]
+  d.Locked = false
+  Cards.spawn(d, function() Tokens.respawnStack(color, rid) end)
 end

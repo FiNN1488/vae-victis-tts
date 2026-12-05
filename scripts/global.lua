@@ -51,6 +51,7 @@ end
 function vvTokenMinus(obj, playerColor) Tokens.click(obj, playerColor, -1) end
 function vvTokenPlus(obj, playerColor) Tokens.click(obj, playerColor, 1) end
 function vvTokenNoop() end
+function vvTokenTake(obj, playerColor) Tokens.take(obj, playerColor) end
 
 -- id вида c_<цвет>_<класс>
 function vvClassBtn(player, value, id)
