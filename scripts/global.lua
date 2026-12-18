@@ -31,6 +31,7 @@ function onLoad(saved)
     Codex.layout()
     Throne.refreshMarker()
     War.resume()
+    Bots.resume()
   end
 end
 
@@ -75,6 +76,7 @@ function vvZeroBtn(player) Setup.toggleZeroPrice(player) end
 function vvChangerBtn(player) Changer.toggle(player) end
 function vvBuyBtn(player) Changer.buy(player) end
 function vvSeatBtn(player) Seats.changeSeat(player) end
+function vvBotsBtn(player) Bots.menu(player) end
 
 -- Кнопки на лежащих постоянных картах (engine/fx.lua)
 function vvCardBtn1(obj, playerColor) Fx.button(obj, playerColor, 1) end

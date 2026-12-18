@@ -62,6 +62,19 @@ function Piles.toHand(card, color)
   card.setPositionSmooth({h.position.x, h.position.y + 0.5, h.position.z}, false, true)
 end
 
+-- Раздать n карт из колоды в руку цвета. За пустым местом (бот, «Пересесть»)
+-- никто не сидит — карты кладём к руке сами, не надеясь на deal.
+function Piles.dealTo(deck, n, color)
+  local pl = Player[color]
+  if pl and pl.seated then return deck.deal(n, color) end
+  local h = pl and pl.getHandTransform and pl.getHandTransform()
+  if not h then return deck.deal(n, color) end
+  for i = 1, n do
+    deck.takeObject({position = {h.position.x, h.position.y + 0.5 + 0.1 * i, h.position.z},
+                     rotation = Piles.handRot(h), smooth = false})
+  end
+end
+
 -- Сброс → новая колода (ТЗ 2.3: колода кончилась — сброс перетасовывается)
 function Piles.reshuffle()
   local objs = Piles.objects("discard")
@@ -95,7 +108,7 @@ function Piles.draw(color, retry)
     return true
   end
   if deck.type == "Deck" then
-    deck.deal(1, color)
+    Piles.dealTo(deck, 1, color)
   else
     Piles.toHand(deck, color)
   end

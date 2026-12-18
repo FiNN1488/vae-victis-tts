@@ -111,7 +111,7 @@ end
 
 local function hostPanel()
   return string.format([[
-<Panel id="vvHost" rectAlignment="MiddleRight" offsetXY="-12 80" width="210" height="350"
+<Panel id="vvHost" rectAlignment="MiddleRight" offsetXY="-12 80" width="210" height="390"
        color="rgba(0.10,0.08,0.06,0.85)">
   <VerticalLayout padding="6 6 6 6" spacing="4">
     <Button id="vvStart" onClick="vvStartBtn" fontSize="15">Начать партию</Button>
@@ -119,6 +119,7 @@ local function hostPanel()
     <Button id="vvChanger" onClick="vvChangerBtn" fontSize="14" tooltip="Убрать Менялу может только закон Победителя (ТЗ 2.5.2): нет обмена карт и платного добора.">%s</Button>
     <Button id="vvThroneHost" onClick="vvThroneHostBtn" fontSize="14" tooltip="Ручная правка трона: посадить игрока или снять Победителя (итог войны, пока она ведётся вручную, и исправление ошибок).">Трон вручную</Button>
     <Button id="vvSkip" onClick="vvSkipBtn" fontSize="14" tooltip="Если игрок отошёл: закончить ход за него">Передать ход</Button>
+    <Button id="vvBots" onClick="vvBotsBtn" fontSize="14" tooltip="Посадить ботов на свободные места, пауза и скорость ботов">Боты</Button>
     <Button id="vvSeat" onClick="vvSeatBtn" fontSize="14" tooltip="Пересесть на свободное место — удобно проверять игру за нескольких игроков">Пересесть</Button>
     <Button id="vvEnd" onClick="vvEndBtn" fontSize="15">Конец партии</Button>
     <Button id="vvRebuild" onClick="vvRebuildBtn" fontSize="13">Перерисовать стол</Button>
@@ -196,6 +197,8 @@ local dialogs = {}   -- [цвет] = callback (окна не переживаю�
 -- (например, он платит за «Лобби», не успев проголосовать), старый ждёт
 -- в стопке и возвращается, когда новый закрыт.
 local shown = {}     -- [цвет] = {show = функция показа, valid = ещё нужен ли ответ}
+local askSeq = {}    -- [цвет] = номер последнего окна (бот отвечает только на своё, ещё открытое)
+local textAsk = {}   -- [цвет] = true: открыто окно с полем для текста
 local waiting = {}   -- [цвет] = стопка таких окон
 
 local function dialogPanel(color)
@@ -235,6 +238,21 @@ function UIx.ask(color, title, options, callback, reshow, valid)
   end
   UI.setAttribute("dlg_" .. color, "height", tostring(80 + 40 * math.min(#options, UIx.DLG_MAX)))
   UI.setAttribute("dlg_" .. color, "active", "true")
+  textAsk[color] = nil
+  askSeq[color] = (askSeq[color] or 0) + 1
+  -- место ведёт бот: он ответит сам (engine/bots.lua)
+  if Bots and Bots.is(color) then Bots.onAsk(color, title, options, askSeq[color]) end
+end
+
+-- Номер открытого окна игрока (nil — окна нет)
+function UIx.askId(color)
+  if not dialogs[color] then return nil end
+  return askSeq[color]
+end
+
+-- Открыто ли окно с полем для текста
+function UIx.isTextAsk(color)
+  return textAsk[color] == true and dialogs[color] ~= nil
 end
 
 -- Окно с полем для текста (текст закона). Ответ — cb(текст) или cb(nil) при отмене.
@@ -259,6 +277,7 @@ function UIx.askText(color, title, callback, initial)
   UI.setAttribute("dlgin_" .. color, "text", initial or "")
   UI.setAttribute("dlgin_" .. color, "active", "true")
   UI.setAttribute("dlg_" .. color, "height", "260")
+  textAsk[color] = true
 end
 
 -- Открыто ли у игрока окно вопроса
@@ -268,6 +287,7 @@ end
 
 local function hide(color)
   dialogs[color] = nil
+  textAsk[color] = nil
   shown[color] = nil
   UI.setAttribute("dlg_" .. color, "active", "false")
 end

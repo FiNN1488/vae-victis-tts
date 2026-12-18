@@ -42,7 +42,8 @@ function Seats.changeSeat(player)
   local free, names = {}, {}
   for _, s in ipairs(Data.seats) do
     local pl = Player[s.color]
-    if s.color ~= player.color and not (pl and pl.seated) then
+    -- место бота занято ботом: забрать его себе — через меню «Боты»
+    if s.color ~= player.color and not (pl and pl.seated) and not (Bots and Bots.is(s.color)) then
       table.insert(free, s.color)
       table.insert(names, s.name)
     end

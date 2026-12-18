@@ -165,7 +165,7 @@ function Setup.spawnTable()
     deck.shuffle()
     Wait.frames(function()
       for _, color in ipairs(S.order) do
-        deck.deal(Util.int(Data.rules.start_hand), color)
+        Piles.dealTo(deck, Util.int(Data.rules.start_hand), color)
       end
       Log.add(string.format("Колода перетасована (%d карт), каждому роздано по %d.",
         #ids, Util.int(Data.rules.start_hand)))
