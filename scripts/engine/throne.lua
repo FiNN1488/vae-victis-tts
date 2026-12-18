@@ -126,6 +126,8 @@ function Throne.claimBtn(player)
   if not (S.started and not S.ended) then return Seats.tell(player, "Партия ещё не идёт.") end
   if S.current ~= color then return Seats.tell(player, "Претензию объявляют в свой ход.") end
   if Play.busy(color) or UIx.hasDialog(color) then return Seats.tell(player, "Сначала закончите текущее действие.") end
+  if War.active() then return Seats.tell(player, "Идёт Гражданская война — дождитесь её итога.") end
+  if Vote.active() then return Seats.tell(player, "Идёт голосование — дождитесь итога.") end
   if S.winner == color then return Seats.tell(player, "Вы уже на троне.") end
   if S.claim and S.claim.color == color then return Seats.tell(player, "Ваша претензия уже объявлена: сядете в начале следующего своего хода.") end
   local rid = classResource(color)
@@ -134,13 +136,16 @@ function Throne.claimBtn(player)
       Util.int(Data.rules.throne_threshold), Data.res[rid].short, Res.get(color, rid)))
   end
   if S.winner then
+    if War.sworn(color) then
+      return Seats.tell(player, "Вы присягнули Победителю (Клятва): пока его закон наверху Кодекса, войну ему не объявить.")
+    end
     Log.add(string.format("%s объявляет претензию на занятый трон — это Гражданская война против %s.", Log.who(color), Log.who(S.winner)))
-    return Throne.warNotice(color, S.winner)
+    return War.declare(color, S.winner, "throne")
   end
   if S.claim then
     Log.add(string.format("%s объявляет вторую претензию на пустой трон — Гражданская война между претендентами: %s и %s.",
       Log.who(color), Log.who(S.claim.color), Log.who(color)))
-    return Throne.warNotice(color, S.claim.color)
+    return War.declare(color, S.claim.color, "claimants")
   end
   S.claim = {color = color, round = Util.int(S.round), turn = Util.int(S.turn)}
   Log.add(string.format("%s объявляет претензию на трон (%s %d). Сядет в начале своего следующего хода, если условие ещё будет выполнено.",
@@ -166,13 +171,6 @@ function Throne.claimBtn(player)
       end)
   end
   nextPlot()
-end
-
--- Гражданская война — этап 6. Пока: подсказка и ручной итог
-function Throne.warNotice(attacker, defender)
-  broadcastToAll(string.format("Гражданская война: %s против %s. Война в модуле — следующий этап; пока проведите её по правилам (ТЗ 2.8), а итог внесите кнопкой хозяина «Трон вручную».",
-    Seats.name(attacker), Seats.name(defender)), {1, 0.6, 0.4})
-  Throne.precedent("war")
 end
 
 ---------------------------------------------------------------------------
@@ -213,6 +211,7 @@ end
 function Throne.seat(color, done)
   S.claim = nil
   S.winner = color
+  S.reign = Util.int(S.reign) + 1   -- для Меча Бренна: законы этого правления
   Log.add(string.format("%s садится на трон и становится Победителем. Его Богатство теперь открыто (%d).",
     Log.who(color), Res.get(color, "wealth")))
   broadcastToAll(Seats.name(color) .. " — Победитель!", {0.83, 0.69, 0.22})
@@ -295,6 +294,7 @@ end
 -- Вызывается при каждом изменении ресурса. now — проверить сразу (посадка)
 function Throne.checkZero(color, now)
   if not S.winner or color ~= S.winner or S.coup_pending then return end
+  if War.active() then return end   -- взносы в войну: проверка после итога (War.finish)
   if not zeroOf(color) then return end
   if now then return Throne.coup() end
   S.coup_pending = true
@@ -323,10 +323,12 @@ function Throne.confiscate(sphere)
   sphere.setPosition(Board.centerToWorld(z.x + 0.3 * n, z.z - 0.6, 0.5 + 0.1 * n))
 end
 
-function Throne.coup(rid, why)
+-- opts.no_death — трон потерян без смены класса (проиграл войну претенденту)
+function Throne.coup(rid, why, opts)
   local w = S.winner
   if not w then return end
-  rid = rid or zeroOf(w)
+  opts = opts or {}
+  if not opts.no_death then rid = rid or zeroOf(w) end
   local newClass = rid and Throne.classFor(rid)
   S.winner = nil
   S.coup_pending = nil
@@ -340,7 +342,11 @@ function Throne.coup(rid, why)
     if e.card and e.card.on_throne_fall and e.card.automation == "auto" then
       Fx.run(e.card.on_throne_fall, {me = e.info.author, holder = e.info.holder, card = e.card, obj = e.obj, vars = {}})
     end
-    if e.card and e.info.holder == w and e.card.mechanic == "Поддержка трона" then
+    if e.card and e.card.returns_on_fall and e.info.holder == w then
+      S.permanents[e.guid] = nil
+      Fx.returnClassCard(e)
+      Log.add(string.format("«%s» возвращается к %s — Победитель пал.", e.card.name, Log.who(e.info.author)))
+    elseif e.card and e.info.holder == w and e.card.mechanic == "Поддержка трона" then
       if e.card.follows_throne then
         local z = Board.centerZone("throne")
         e.obj.setPosition(Board.centerToWorld(z.x, z.z + 1.2, 0.6))
@@ -529,8 +535,8 @@ function Throne.hostMenu(player)
   if not player.host then return Seats.tell(player, "Править трон вручную может только хозяин стола.") end
   if not (S.started and not S.ended) then return Seats.tell(player, "Партия ещё не идёт.") end
   local color = player.color
-  local opts = {"Посадить игрока на трон", "Снять Победителя (переворот)", "Сменить класс игроку (смерть персонажа)", "Закрыть"}
-  UIx.ask(color, "Трон вручную — для итога Гражданской войны и исправлений.", opts, function(i)
+  local opts = {"Посадить игрока на трон", "Снять Победителя (переворот)", "Сменить класс игроку (смерть персонажа)", "Прервать Гражданскую войну", "Закрыть"}
+  UIx.ask(color, "Трон вручную — для исправлений.", opts, function(i)
     local labels = {}
     for _, c in ipairs(S.order) do table.insert(labels, Log.who(c)) end
     if i == 1 then
@@ -550,6 +556,9 @@ function Throne.hostMenu(player)
       return Fx.askList(color, "Переворот: на какое сословие сменится класс Победителя?", rl, function(k)
         if rids[k] then Throne.coup(rids[k], " — вручную, хозяином стола") end
       end)
+    elseif i == 4 then
+      if not War.active() then return Seats.tell(player, "Войны сейчас нет.") end
+      return War.cancel(" хозяином стола")
     elseif i == 3 then
       return Fx.askList(color, "Кому сменить класс?", labels, function(k)
         local c = S.order[k]

@@ -156,6 +156,10 @@ function Turn.finish(player, force)
       Seats.tell(player, "Идёт голосование — дождитесь итога.")
       return
     end
+    if War.active() then
+      Seats.tell(player, "Идёт Гражданская война — дождитесь её итога.")
+      return
+    end
     local n, lim = Turn.handCount(color), Util.int(Data.rules.hand_limit)
     if n > lim then
       Seats.tell(player, string.format(

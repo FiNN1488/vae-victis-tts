@@ -240,6 +240,17 @@ function Fx.precheck(color, c)
     elseif p == "no_vote_this_turn" then
       if Vote.used(color) then return "Голосование в этот ход у вас уже было." end
       if Vote.active() then return "Уже идёт голосование." end
+      if War.active() then return "Идёт Гражданская война — голосовать после неё." end
+    elseif p == "war_open" then
+      if not (War.active() and S.war.phase == "bids") then return "Эту карту играют только во время войны, до раскрытия казн." end
+    elseif p == "war_after" then
+      local w = S.war
+      if not (War.active() and w.phase == "after") then return "Эту карту играют только после раскрытия казн, до итога войны." end
+      local bid = w.bids[color]
+      if color == w.a or color == w.d then return "Лидер стороны не может перебежать." end
+      if not (bid and bid.side and next(w.paid[color] or {})) then return "Вы ничего не вложили в эту войну." end
+      if w.defected[color] then return "Вы уже перебежали." end
+      if w.kind == "throne" and bid.side == "d" and War.pledged(color) then return "Вы присягнули войсками Победителю — против него карты войны не играют." end
     elseif p == "discard_not_empty" then
       if #Piles.objects("discard") == 0 then return "Сброс пуст." end
     end
@@ -927,6 +938,80 @@ ops.cancel_pending = function(a, ctx, nxt)
 end
 
 -- Карты голосования вне очереди
+-- Карты Гражданской войны (engine/war.lua)
+ops.war_double_army = function(a, ctx, nxt)
+  War.chooseSide(ctx.me, "Чья армия в этой войне весит вдвое?", function(side)
+    if S.war then
+      S.war.double_army[side] = true
+      Log.add(string.format("%s: Склонность армии в казне — %s — весит вдвое.", name(ctx.card), War.sideName(S.war, side)))
+    end
+    nxt()
+  end)
+end
+
+ops.war_church_back = function(a, ctx, nxt)
+  War.chooseSide(ctx.me, "Чьим вкладчикам церковь вернётся после войны?", function(side)
+    if S.war then
+      S.war.church_back[side] = true
+      Log.add(string.format("%s: церковь в казне — %s — после войны вернётся вкладчикам.", name(ctx.card), War.sideName(S.war, side)))
+    end
+    nxt()
+  end)
+end
+
+ops.war_supplies = function(a, ctx, nxt)
+  if S.war and not S.war.supplier then
+    S.war.supplier = ctx.me
+    Log.add(string.format("%s: всё Богатство, вложенное в эту войну, достанется %s.", name(ctx.card), Log.who(ctx.me)))
+  elseif S.war then
+    Log.add(name(ctx.card) .. ": поставки уже перехватил " .. Log.who(S.war.supplier) .. " — карта ничего не даёт.")
+  end
+  nxt()
+end
+
+ops.war_everyone = function(a, ctx, nxt)
+  if S.war then
+    Log.add(name(ctx.card) .. ": каждый обязан вложить хотя бы 2 ресурса, иначе −3 Склонности народа.")
+    War.everyone(ctx.me)
+  end
+  nxt()
+end
+
+ops.war_defect = function(a, ctx, nxt)
+  if S.war then War.defect(ctx.me) end
+  nxt()
+end
+
+-- «Услуга» (Делатель королей): требование, потери Победителя, выполнение
+ops.usluga_demand = function(a, ctx, nxt)
+  local info = S.permanents[ctx.obj.getGUID()]
+  UIx.askText(ctx.me, "Требование к Победителю: выполнимое им в его ход (не закон, не отмена, не отречение).", function(text)
+    if text and info then
+      info.demand = text
+      Log.add(string.format("%s требует от Победителя %s по «Услуге»: «%s». Пока не выполнено — в начале хода Победителя −1 Влияния и −1 аристократии.",
+        Log.who(ctx.me), Log.who(info.holder), text))
+    end
+    nxt()
+  end)
+end
+
+ops.usluga_toll = function(a, ctx, nxt)
+  local info = S.permanents[ctx.obj.getGUID()]
+  if not (info and info.demand) then
+    Log.add("«Услуга»: требование ещё не озвучено — потерь нет.")
+    return nxt()
+  end
+  Fx.run({{op = "change", who = "holder", res = Data.rules.universal_resource, n = -1},
+          {op = "change", who = "holder", res = "aristocracy", n = -1}}, ctx, nxt)
+end
+
+ops.usluga_done = function(a, ctx, nxt)
+  S.permanents[ctx.obj.getGUID()] = nil
+  Fx.returnClassCard({obj = ctx.obj, info = {author = ctx.me}, card = ctx.card})
+  Log.add(string.format("«Услуга» выполнена: карта возвращается к %s.", Log.who(ctx.me)))
+  nxt()
+end
+
 ops.vote_exclude = function(a, ctx, nxt)
   local v = S.vote
   local list = {}
