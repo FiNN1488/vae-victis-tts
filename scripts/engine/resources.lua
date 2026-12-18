@@ -33,6 +33,7 @@ function Res.change(color, rid, delta, reason)
   local new = math.min(Res.cap(), math.max(0, old + Util.int(delta)))
   if new == old then return old, new end
   p.res[rid] = new
+  if Bots and new < old then Bots.hurt(color, new - old) end
 
   local r = Data.res[rid]
   local who = Log.who(color)
@@ -68,6 +69,7 @@ function Res.transfer(from, to, rid, n, reason)
   n = math.min(Util.int(n), Res.get(from, rid))
   if n <= 0 then return 0 end
   local fo, to_old = Res.get(from, rid), Res.get(to, rid)
+  if Bots then Bots.hurt(from, -n) end
   pf.res[rid] = fo - n
   local to_new = math.min(Res.cap(), to_old + n)   -- сверх потолка сгорает
   pt.res[rid] = to_new

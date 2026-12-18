@@ -112,7 +112,11 @@ function Turn.begin(color)
     Turn.afterIncome(color)
     -- посадка претендента на трон (или отзыв претензии), потом добор
     Throne.turnStart(color, function()
-      if S.current == color then Piles.draw(color) end
+      if S.current == color then
+        Piles.draw(color)
+        -- место ведёт бот: он ходит сам (engine/bots.lua)
+        Bots.onTurn(color)
+      end
     end)
   end)
   broadcastToAll("Ходит " .. Seats.name(color) .. ".", {0.83, 0.69, 0.22})

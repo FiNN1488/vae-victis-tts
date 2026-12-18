@@ -67,6 +67,7 @@ end
 
 local function back(obj, color, msg)
   recent[obj.getGUID()] = nil
+  if Bots then Bots.onBack(color, obj) end
   local c = cardOf(obj)
   if c and c.category == "class" then
     -- классовая карта возвращается в свою зону, а не в руку

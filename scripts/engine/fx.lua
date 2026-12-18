@@ -1167,7 +1167,11 @@ function Fx.run(list, ctx, done)
       Log.add("Неизвестное действие «" .. tostring(a.op) .. "» у " .. name(ctx.card) .. " — пропущено.")
       return step()
     end
+    -- боты знают, какое действие сейчас спрашивает и кто его автор (engine/bots.lua)
+    local prev = Bots and Bots.op
+    if Bots then Bots.op = {a = a, ctx = ctx} end
     h(a, ctx, step)
+    if Bots then Bots.op = prev end
   end
   step()
 end

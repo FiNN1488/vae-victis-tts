@@ -32,6 +32,11 @@ function Log.add(public, full)
   Log.refreshNotebook()
 end
 
+-- Запись только в полный лог (рассуждения ботов и т.п.)
+function Log.private(full)
+  table.insert(S.log_full, Log.prefix() .. " " .. full)
+end
+
 -- Строки шапки (дата, игроки, классы, стартовые значения) — без префикса
 function Log.header(line)
   table.insert(S.log_header, line)

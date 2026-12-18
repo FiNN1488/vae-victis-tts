@@ -81,6 +81,8 @@ local function newObj(kind)
     local idx = 1
     for i, _ in ipairs(list) do if ("in" .. o.guid .. "_" .. i) == p.guid then idx = i end end
     local cd = table.remove(list, idx)
+    if not cd then return nil end
+    if #list == 0 then o.destruct() end   -- как в TTS: пустой колоды нет
     local c = spawnObjectData({data = cd})
     if p.position then c.setPosition(p.position) end
     if p.callback_function then p.callback_function(c) end
@@ -1167,6 +1169,119 @@ def test_throne(lua, g):
 
 
 
+def test_bots():
+    """Боты: меню хозяина, партия человека с ботами, партия из одних ботов."""
+    print("Боты: меню хозяина")
+    lua = new_lua()
+    g = lua.globals()
+    lua.execute("math.randomseed(7)")
+    g.onLoad("")
+    check("vvBots" in g._ui.xml, "кнопка «Боты» есть на панели хозяина")
+    # за столом сидит только Белый (хозяин), остальные места пустые
+    lua.execute('for _, c in ipairs({"Red", "Yellow", "Green", "Blue", "Purple"}) do Player[c].seated = false end')
+    host = 'makePlayer("White", true)'
+    lua.execute(f'vvBotsBtn(makePlayer("Red", false))')
+    check(not g.S.bots, "не хозяин ботов не сажает")
+    lua.execute(f'vvBotsBtn({host})')
+    first = to_py(lua.eval('_ui.values["dlgt_White"]'))
+    check(first and first.startswith("Боты."), "открылось меню ботов")
+    lua.execute(f'dlg("White", 1)')     # Посадить бота: Красный
+    lua.execute(f'dlg("White", 2)')     # класс: Патриций
+    lua.execute(f'dlg("White", 3)')     # характер: Мститель
+    check(g.S.bots and g.S.bots["Red"] and g.S.bots["Red"]["arch"] == "avenger", "Красный — бот-Мститель")
+    check(g.S.players["Red"]["class"] == "patrician", "у бота класс Патриций")
+    check(g.Seats.name("Red") == "Красный · Мститель", f"имя бота за столом: {g.Seats.name('Red')}")
+    lua.execute(f'vvBotsBtn({host})')
+    labels = [to_py(lua.eval(f'_ui.attrs["dlg_White_{i}.text"]')) for i in range(1, 11)]
+    k = labels.index("Заполнить ботами все свободные места") + 1
+    lua.execute(f'dlg("White", {k})')
+    bots = sorted(to_py(g.S.bots).keys())
+    check(bots == ["Blue", "Green", "Purple", "Red", "Yellow"], f"боты на всех свободных местах: {bots}")
+    # пятерых хватит: Фиолетового убираем, чтобы проверить партию человека с 4 ботами
+    lua.execute('S.bots.Purple = nil; S.players.Purple = nil')
+    lua.execute('vvClassBtn(makePlayer("White"), nil, "c_White_general")')
+
+    print("Боты: партия человека с ботами")
+    lua.execute('S.bots_max_round = 6; S.bots_quiet = true')
+    lua.execute(f'vvStartBtn({host})')
+    check(g.S.started and len(to_py(g.S.order)) == 5, "партия началась: человек и 4 бота")
+    hands = {c: lua.eval(f'#Fx.hand("{c}")') for c in ["Red", "Yellow", "Green", "Blue"]}
+    check(all(h == 6 for h in hands.values()), f"боты получили по 6 карт на пустые места: {hands}")
+    # человек: отвечает на окна первым вариантом и сразу заканчивает ход
+    lua.execute("""
+      _steps = 0
+      function humanStep()
+        if UIx.hasDialog("White") then dlg("White", 1) return true end
+        if S.current == "White" and not Play.busy("White") and not Vote.active() and not War.active() then
+          for i = 11, #Fx.hand("White") do Piles.discard(Fx.hand("White")[1]) end
+          vvEndTurnBtn(makePlayer("White"))
+          return true
+        end
+        return false
+      end
+      function runAll(limit)
+        while _steps < limit do
+          _steps = _steps + 1
+          if UIx.hasDialog("White") then
+            dlg("White", 1)
+          elseif #_timers > 0 then
+            local f = table.remove(_timers, 1)
+            f()
+          elseif not humanStep() then
+            break
+          end
+        end
+      end
+      runAll(20000)
+    """)
+    check(g.S.round >= 6, f"партия дошла до круга {g.S.round} (шагов {g._steps})")
+    full = list(to_py(g.S.log_full))
+    public = list(to_py(g.S.log_public))
+    for c in ["Red", "Yellow", "Green", "Blue"]:
+        nm = g.Seats.name(c)
+        check(any(nm in l and ("разыгрывает" in l or "кладёт сферу" in l) for l in full), f"{nm} сыграл карты")
+        check(lua.eval(f'#Fx.hand("{c}")') <= 10, f"у {nm} на руке не больше 10 карт")
+    check(any(l.split("] ", 1)[1].startswith("[бот]") for l in full), "рассуждения ботов — в полном логе")
+    check(not any("[бот]" in l for l in public), "в общем логе рассуждений ботов нет")
+    check(not any("не понял окна" in l or "ошибка решения" in l for l in full), "боты поняли все окна")
+
+    print("Боты: сохранение посреди партии")
+    lua.execute('S.bots_max_round = 8')
+    saved = g.onSave()
+    lua2 = new_lua()
+    g2 = lua2.globals()
+    lua2.execute('for _, c in ipairs({"Red", "Yellow", "Green", "Blue", "Purple"}) do Player[c].seated = false end')
+    g2.onLoad(saved)
+    check(lua2.eval('Bots.is("Red")') and g2.S.bots["Red"]["arch"] == "avenger", "после загрузки боты на местах")
+
+    print("Боты: партия из одних ботов")
+    for n, seed in ((3, 3), (6, 6)):
+        lua = new_lua()
+        g = lua.globals()
+        lua.execute(f"math.randomseed({seed})")
+        g.onLoad("")
+        lua.execute('for _, c in ipairs({"White", "Red", "Yellow", "Green", "Blue", "Purple"}) do Player[c].seated = false end')
+        cols = ["White", "Red", "Yellow", "Green", "Blue", "Purple"][:n]
+        cls = ["general", "patrician", "official", "bishop", "aristocrat", "general"]
+        arch = ["ambitious", "schemer", "avenger", "merchant", "legalist", "opportunist"]
+        for i, c in enumerate(cols):
+            lua.execute(f'Bots.add("{c}", "{cls[i]}", "{arch[i]}")')
+        lua.execute('S.bots_max_round = 25; S.bots_quiet = true')
+        lua.execute('vvStartBtn(makePlayer("White", true))')
+        lua.execute("""
+          _steps = 0
+          while #_timers > 0 and _steps < 60000 do
+            _steps = _steps + 1
+            local f = table.remove(_timers, 1)
+            f()
+          end""")
+        full = list(to_py(g.S.log_full))
+        check(g.S.round > 25 and lua.eval("#_timers") == 0, f"{n} бота доиграли 25 кругов без зависаний (шагов {g._steps})")
+        check(not any("не понял окна" in l or "ошибка решения" in l for l in full), f"{n} бота: все окна поняты")
+        played = sum(1 for l in full if "разыгрывает" in l or "кладёт сферу" in l)
+        check(played > 25 * n // 2, f"{n} бота: сыграно карт и сфер — {played}")
+
+
 def main():
     lua = new_lua()
     g = lua.globals()
@@ -1389,6 +1504,8 @@ def main():
     lua.execute('vvEndBtn(makePlayer("White", true))')
     full_body = tab_body(lua, "Полный лог")
     check(full_body and "6→7" in full_body and "Итог партии" in full_body, "полный лог со значениями и итогом")
+
+    test_bots()
 
     print()
     if failures:
