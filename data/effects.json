@@ -122,7 +122,7 @@
     "manual_note": "Требование озвучивают в чате; когда оно выполнено — перетащите карту в «Сброс»."
   },
   "manifest-o-svobodah": {"automation": "auto", "precheck": ["codex_not_empty"], "on_play": [{"op": "codex_remove_choose", "prompt": "Какой закон снять? Он должен быть связан с народными картами или Склонностью народа — это решает стол."}]},
-  "veto": {"automation": "manual", "manual_note": "Окна ожидания «Вето» нет (решено FiNN 05.12.2026). Как именно отменять эффект — решаем на этапе 5: карты Совета приходят в колоду с первым Победителем."},
+  "veto": {"automation": "manual", "manual_note": "Окна ожидания «Вето» нет (решено FiNN 05.12.2026). Эффект уже сыгранной карты откатывают руками; модуль пишет в лог."},
   "sozyv-soveta": {"automation": "auto", "precheck": ["codex_not_empty", "no_vote_this_turn"], "on_play": [{"op": "propose_cancel"}]},
   "zakonoproekt": {"automation": "auto", "precheck": ["no_vote_this_turn"], "on_play": [{"op": "propose_law"}]},
   "chrezvychaynaya-mera": {"automation": "auto", "on_play": [{"op": "law_now"}]},
