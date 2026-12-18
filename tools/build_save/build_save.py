@@ -9,8 +9,9 @@
 Запуск из корня репозитория:
     python tools/build_save/build_save.py
 
-Картинки на время разработки берутся с диска (file:///...). Перед игрой по сети
-их загружают в облако TTS, а ссылки кладут в data/image_urls.json (см. README).
+Картинки берутся с диска (file:///...), если нет data/image_urls.json. Для игры
+по сети в нём указывают base_url — откуда гости скачают картинки (публичный
+репозиторий на GitHub), или ссылки на отдельные листы (см. README).
 """
 import hashlib
 import json
@@ -88,6 +89,17 @@ def file_url(path):
     return "file:///" + str(target).replace("\\", "/")
 
 
+def web_url(base, path):
+    """Ссылка на картинку в интернете (для игры по сети): base + путь в
+    репозитории. В конце ?v=отпечаток — TTS кэширует картинки по ссылке,
+    и изменённая картинка получает новую ссылку."""
+    import hashlib
+    path = Path(path)
+    digest = hashlib.sha1(path.read_bytes()).hexdigest()[:8]
+    rel = path.relative_to(ROOT).as_posix()
+    return base.rstrip("/") + "/" + rel + "?v=" + digest
+
+
 def build_data():
     rules = load("data/rules.json")
     resources = load("data/resources.json")["resources"]
@@ -100,6 +112,11 @@ def build_data():
     overrides = {}
     if (ROOT / "data/image_urls.json").exists():
         overrides = load("data/image_urls.json")
+    # base_url — все картинки из интернета (репозиторий на GitHub), иначе с диска
+    base = overrides.get("base_url") or ""
+
+    def url(path):
+        return web_url(base, path) if base else file_url(path)
 
     sheets = {}
     for name, sh in sheets_info["sheets"].items():
@@ -111,14 +128,14 @@ def build_data():
             "cols": sh["cols"],
             "rows": sh["rows"],
             "cards": sh["cards"],
-            "face_url": ov.get("face") or file_url(ROOT / "assets/cards" / sh["file"]),
-            "back_url": ov.get("back") or file_url(ROOT / "assets/cards" / sh["back"]),
+            "face_url": ov.get("face") or url(ROOT / "assets/cards" / sh["file"]),
+            "back_url": ov.get("back") or url(ROOT / "assets/cards" / sh["back"]),
         }
 
     tokens = {}
     names = ["base"] + [r["id"] for r in resources] + ["patron_" + r["id"] for r in resources if not r["hidden"]]
     for name in names:
-        tokens[name] = overrides.get("tokens", {}).get(name) or file_url(ROOT / "assets/tokens" / ("plate.png" if name == "base" else f"{name}.png"))
+        tokens[name] = overrides.get("tokens", {}).get(name) or url(ROOT / "assets/tokens" / ("plate.png" if name == "base" else f"{name}.png"))
 
     layout_text = json.dumps(layout, ensure_ascii=False, sort_keys=True)
     return {
