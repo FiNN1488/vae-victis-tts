@@ -37,7 +37,7 @@
       "while_active": [],
       "on_leave": [],
       "place": "winner",
-      "manual_note": "Запрет играть военные карты против Победителя — следят игроки."
+      "manual_note": "Карты войны автор играет только за трон (модуль следит)."
     },
     {
       "id": "dezertirstvo",
@@ -1427,7 +1427,8 @@
       "on_success": [],
       "on_fail": [],
       "after_reveal": "return_to_owner",
-      "manual_note": "Заговор и война — этапы 5–6."
+      "plot_trigger": "war",
+      "manual_note": "Когда объявят войну Победителю, модуль сам спросит, раскрыть ли заговор (если аристократия Победителя ниже вашей). Потом верните карту в зону классовых карт."
     },
     {
       "id": "usluga",
@@ -1446,13 +1447,39 @@
       "owner_class": "Аристократ",
       "set_copies": 1,
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
-      "on_turn_start": [],
+      "on_turn_start": [
+        {
+          "op": "usluga_toll"
+        }
+      ],
       "while_active": [],
       "on_leave": [],
       "unremovable": true,
-      "manual_note": "Требование и его выполнение — следят игроки; потери Победителя — этап 5. Выполнена — Аристократ забирает её обратно в свою зону классовых карт."
+      "returns_on_fall": true,
+      "buttons": [
+        {
+          "label": "Требование",
+          "who": "author",
+          "own_turn": true,
+          "do": [
+            {
+              "op": "usluga_demand"
+            }
+          ]
+        },
+        {
+          "label": "Выполнено",
+          "who": "author",
+          "do": [
+            {
+              "op": "usluga_done"
+            }
+          ]
+        }
+      ],
+      "manual_note": "Выполнимость требования решают игроки."
     },
     {
       "id": "kuluarnyy-sgovor",
@@ -1556,12 +1583,18 @@
       "border_color": "#c0392b",
       "note": "Вне очереди. Армия воюет.",
       "timing": "war_before_reveal",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "war_double_army"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "manual_note": "Гражданская война — этап 6."
+      "precheck": [
+        "war_open"
+      ]
     },
     {
       "id": "perebezhchik",
@@ -1578,12 +1611,18 @@
       "border_color": "#8e44ad",
       "note": "Вне очереди. Единственная карта после раскрытия. Аристократия предаёт.",
       "timing": "war_after_reveal",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "war_defect"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "manual_note": "Гражданская война — этап 6."
+      "precheck": [
+        "war_after"
+      ]
     },
     {
       "id": "voennye-postavki",
@@ -1600,12 +1639,18 @@
       "border_color": "#c9a227",
       "note": "Вне очереди. Деньги наживаются.",
       "timing": "war_before_reveal",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "war_supplies"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "manual_note": "Гражданская война — этап 6."
+      "precheck": [
+        "war_open"
+      ]
     },
     {
       "id": "svyaschennaya-voyna",
@@ -1622,12 +1667,18 @@
       "border_color": "#b8c0c8",
       "note": "Вне очереди. Церковь освящает.",
       "timing": "war_before_reveal",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "war_church_back"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "manual_note": "Гражданская война — этап 6."
+      "precheck": [
+        "war_open"
+      ]
     },
     {
       "id": "kto-ne-s-nami-tot-protiv-nas",
@@ -1644,12 +1695,18 @@
       "border_color": "#27ae60",
       "note": "Вне очереди. Народ не даёт остаться в стороне. Проверить: не застревают ли карты войны в руке.",
       "timing": "war_before_reveal",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "war_everyone"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "manual_note": "Гражданская война — этап 6."
+      "precheck": [
+        "war_open"
+      ]
     },
     {
       "id": "soldaty-u-dverey",

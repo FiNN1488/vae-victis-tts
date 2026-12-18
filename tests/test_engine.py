@@ -333,7 +333,8 @@ def test_turns(lua, g):
     check(lua.eval('S.permanents[card1.getGUID()] ~= nil'), "постоянная карта учтена за автором")
     check(any("разыгрывает" in l and "платит" in l for l in last_logs(g, 3)), "розыгрыш и оплата в логе")
 
-    church = "svyaschennaya-voyna"   # разовая, эффект пока ручной (война — этап 6)
+    church = "greh-gordyni"   # разовая карта церкви (нужен Победитель — пусть им будет Красный)
+    lua.execute('S.winner = "Red"')
     lua.execute(f'card2 = makeCard("{church}", "White"); playCard("White", card2, "White", 2, 10)')
     check(lua.eval('dlgButtons("White")') == 2, "чужое сословие: только Влияние (и отмена)")
     i1 = g.Res.get("White", "influence")
@@ -343,6 +344,7 @@ def test_turns(lua, g):
     check(hp == "White", "после отмены карта вернулась в руку")
     lua.execute('playCard("White", card2, "White", 2, 10); dlg("White", 1); flushTimers()')
     check(lua.eval('Piles.inCenter("discard", card2.getPosition())'), "разовая карта после оплаты ушла в сброс")
+    lua.execute('S.winner = nil')
 
     fin = "hleba-i-zrelisch"
     opts = list(to_py(lua.eval(f'Pay.options("White", Data.card["{fin}"])')))
@@ -778,8 +780,175 @@ def test_effects(lua, g):
 
     print("Эффекты: ручные карты")
     L('S.players.White.res.influence = 20')
-    L('mn = makeCard("generalnoe-srazhenie", "White"); playCard("White", mn, "White", 0, 6); dlg("White", 1); flushTimers()')
+    L('mn = makeCard("veto", "White"); playCard("White", mn, "White", 0, 6); dlg("White", 1); flushTimers()')
     check(any("вручную" in l for l in last_logs(g, 4)), "у ручной карты в логе — «применяется вручную»")
+
+def test_war(lua, g):
+    L = lua.execute
+    E = lua.eval
+    shorts = {r: E(f'Data.res["{r}"].short') for r in ["influence", "wealth", "army", "church", "aristocracy", "people"]}
+
+    def logs(n=12):
+        return last_logs(g, n)
+
+    def title(color):
+        return g._ui["values"][f"dlgt_{color}"] or ""
+
+    def active(color):
+        return g._ui["attrs"][f"dlg_{color}.active"] == "true"
+
+    def pick(color, sub):
+        for i in range(1, 11):
+            if g._ui["attrs"][f"dlg_{color}_{i}.active"] == "true" and sub in (g._ui["attrs"][f"dlg_{color}_{i}.text"] or ""):
+                L(f'dlg("{color}", {i})')
+                return True
+        return False
+
+    def bid(color, side=None, amounts=None):
+        amounts = amounts or {}
+        for _ in range(20):
+            if not active(color):
+                return
+            t = title(color)
+            if t.startswith("Гражданская война. Чью"):
+                if side is None:
+                    pick(color, "Не участвовать")
+                else:
+                    pick(color, "трон" if side == "d" else "претендент")
+            elif t.startswith("Сколько"):
+                rid = next(r for r, sh in shorts.items() if t.startswith("Сколько " + sh + " "))
+                L(f'dlg("{color}", {amounts.get(rid, 0) + 1})')
+            elif t.startswith("Ваш взнос"):
+                L(f'dlg("{color}", 1)')
+                return
+            else:
+                return
+
+    def reset(winner="Red"):
+        L('if S.war then S.war = nil end')
+        L('for _, c in ipairs(S.order) do UIx.clearDialogs(c) end')
+        L('S.permanents = {}; S.pending = {}; S.current = "White"; S.claim = nil; S.codex = {}; S.vote = nil; S.oath = nil; S.plots = {}; S.vote_turn = {}')
+        L(f'S.winner = {"nil" if winner is None else repr(winner).replace(chr(39), chr(34))}; S.reign = 5')
+        L('for _, c in ipairs(S.order) do for _, r in ipairs(Data.resources) do S.players[c].res[r.id] = 10 end end')
+        L('S.players.White.class = "general"; S.players.Red.class = "patrician"; S.players.Yellow.class = "bishop"')
+        L('S.players.White.res.army = 30; S.turn = S.turn + 1')
+
+    print("Гражданская война: трон устоял, трофеи защитникам")
+    reset()
+    L('local r = Codex.newRecord("Red", "Старый указ", "free"); r.reign = 4; Codex.push(r)')
+    L('Codex.push(Codex.newRecord("Red", "Указ о войске", "free")); Codex.top().supporters = {"Yellow"}')
+    check(E('War.sword()') == 1, "Меч Бренна: только законы этого правления Победителя (1 из 2)")
+    L('vvClaimBtn(makePlayer("White"))')
+    check(E('S.war ~= nil') and E('S.war.kind') == "throne" and E('S.war.a') == "White" and E('S.war.d') == "Red", "претензия на занятый трон — война против Победителя")
+    check(E('S.unlocked.war') == True, "прецедент: карты войны замешаны")
+    check(E('War.limit("White", "army")') == 4 and E('War.limit("Red", "army")') == 2, "лимит взноса: 30 армии → 4, 10 → 2")
+    L('vvEndTurnBtn(makePlayer("White"))')
+    check(E('S.current') == "White", "пока идёт война, ход не закончить")
+    bid("White", amounts={"army": 4, "influence": 2})
+    check(E('S.war.phase') == "bids" and any("тайный выбор" in l for l in logs(3)), "взнос подан тайно, в общем логе без сумм")
+    check(not any("армия" in l and "30→26" in l for l in g.S.log_public.values()), "списания до раскрытия нет")
+    bid("Red", amounts={"army": 2, "influence": 1})
+    bid("Yellow", side="d", amounts={"wealth": 2, "church": 2})
+    check(E('S.war.phase') == "after", "все подали — казны вскрыты")
+    check(any("Казны вскрыты" in l and "— 9" in l and "— 6" in l for l in logs(4)), "видны только суммы: трон 9 (взносы 7 + меч 1 + щит 1), претендент 6")
+    check(g.Res.get("White", "army") == 26 and g.Res.get("Red", "army") == 8, "взносы списаны при раскрытии")
+    L('dlg("White", 1); dlg("Red", 1)')
+    check(E('S.war.phase') == "after", "ждём, пока «Дальше» нажмут все")
+    L('dlg("Yellow", 1)')
+    check(g.Res.get("Yellow", "army") == 14 and g.Res.get("Yellow", "influence") == 12, "трофеи: казна претендента (4 армии, 2 Влияния) — союзнику трона")
+    check(active("Red") and "Что сделать" in title("Red"), "Победитель войны выбирает кару")
+    wi = g.Res.get("White", "influence")
+    pick("Red", "половину")
+    check(g.Res.get("White", "influence") == wi - wi // 2 and E('S.war') is None, "кара: половина Влияния; война окончена")
+    check(E('S.winner') == "Red", "трон устоял")
+
+    print("Гражданская война: «Делатель королей», карты войны, «Перебежчик», «Услуга»")
+    reset()
+    L('S.players.Yellow.class = "aristocrat"; S.players.Yellow.res.aristocracy = 15')
+    L('dk = makeCard("delatel-koroley", "Yellow"); S.plots = {Yellow = dk.getGUID()}')
+    L('us = makeCard("usluga", "Yellow"); us.setPosition(Board.seatZonePos("Yellow", "class"))')
+    L('Codex.push(Codex.newRecord("Red", "Указ", "free"))')
+    L('vvClaimBtn(makePlayer("White"))')
+    check(active("Yellow") and "Делатель" in title("Yellow"), "Аристократу предложено раскрыть «Делателя королей»")
+    L('dlg("Yellow", 1)')
+    check(E('S.war.kingmaker') == "Yellow", "«Делатель королей» раскрыт: Меч Бренна — претенденту")
+    L('S.players.White.res.influence = 10; gs = makeCard("generalnoe-srazhenie", "White"); playCard("White", gs, "White", 0, 6); dlg("White", 1)')
+    pick("White", "претендент")
+    check(E('S.war.double_army.a') == True, "«Генеральное сражение»: армия претендента весит вдвое")
+    bid("White", amounts={"army": 4})
+    bid("Red", amounts={"army": 2, "influence": 2})
+    bid("Yellow", side="a", amounts={"aristocracy": 2})
+    check(E('War.totals().a') == 11 and E('War.totals().d') == 4, "претендент 4×2 + 2 + меч 1 = 11, трон 4")
+    L('pb = makeCard("perebezhchik", "Red"); S.players.Red.res.influence = 10; playCard("Red", pb, "Red", 0, 6)')
+    check(any("Лидер стороны" in c for c in g._chat.values()), "лидер стороны перебежать не может")
+    L('pb2 = makeCard("perebezhchik", "Yellow"); playCard("Yellow", pb2, "Yellow", 0, 6); dlg("Yellow", 1)')
+    check(E('War.totals().a') == 9 and E('War.totals().d') == 6, "«Перебежчик»: взнос Жёлтого ушёл к трону (9 : 6)")
+    L('dlg("White", 1); dlg("Red", 1); dlg("Yellow", 1)')
+    check(E('S.winner') is None or E('S.winner') == "White", "претендент победил")
+    pick("White", "половину")
+    check(E('S.winner') == "White" and E('S.players.Red.class') == "patrician", "претендент сел на трон, бывший Победитель жив (класс тот же)")
+    L('dlg("White", 2)')   # без бесплатного закона
+    check(E('S.permanents[us.getGUID()] ~= nil') and E('S.permanents[us.getGUID()].holder') == "White", "перед новым Победителем — «Услуга» Аристократа")
+    wi, wa = g.Res.get("White", "influence"), g.Res.get("White", "aristocracy")
+    L('Fx.turnStart("White", function() end)')
+    check(g.Res.get("White", "influence") == wi, "требование не озвучено — потерь нет")
+    L('S.current = "Yellow"; Fx.button(us, "Yellow", 1)')
+    L('vvDlgText(makePlayer("Yellow"), "Отдай мне Бальные залы", "dlgin_Yellow"); dlg("Yellow", 1)')
+    check(E('S.permanents[us.getGUID()].demand') == "Отдай мне Бальные залы", "Аристократ озвучил требование")
+    L('Fx.turnStart("White", function() end)')
+    check(g.Res.get("White", "influence") == wi - 1 and g.Res.get("White", "aristocracy") == wa - 1, "пока не выполнено: −1 Влияния и −1 аристократии в начале хода Победителя")
+    L('Fx.button(us, "Yellow", 2)')
+    check(E('S.permanents[us.getGUID()]') is None and E('Board.inSeatZone("Yellow", "class", us.getPosition())') == True, "«Выполнено» — «Услуга» вернулась к Аристократу")
+
+    print("Гражданская война: Клятва, «Кто не с нами», «Военные поставки», смена класса")
+    reset()
+    L('Codex.push(Codex.newRecord("Red", "Клятвенный указ", "free")); S.oath = {uid = Codex.top().uid, winner = "Red", sworn = {"Yellow"}}')
+    L('S.current = "Yellow"; S.players.Yellow.res.church = 30; vvClaimBtn(makePlayer("Yellow"))')
+    check(E('S.war') is None, "присягнувший не объявляет войну Победителю")
+    L('S.current = "White"; vvClaimBtn(makePlayer("White"))')
+    check(E('dlgButtons("Yellow")') == 2, "присягнувший может вложиться только за трон")
+    bid("Yellow")   # не участвует
+    L('kn = makeCard("kto-ne-s-nami-tot-protiv-nas", "Red"); playCard("Red", kn, "Red", 0, 6); dlg("Red", 1)')
+    check(active("Yellow") and "Чью казну" in title("Yellow"), "«Кто не с нами»: не вложивший выбирает заново")
+    L('vp = makeCard("voennye-postavki", "White"); playCard("White", vp, "White", 0, 6); dlg("White", 1)')
+    check(E('S.war.supplier') == "White", "«Военные поставки» у Белого")
+    bid("Yellow", side="d", amounts={"wealth": 2})
+    bid("White", amounts={"army": 1})
+    bid("Red", amounts={"army": 1, "wealth": 2})
+    ww = g.Res.get("White", "wealth")
+    wp = g.Res.get("White", "people")
+    L('dlg("White", 1); dlg("Red", 1); dlg("Yellow", 1)')
+    check(g.Res.get("White", "wealth") == ww + 4, "«Военные поставки»: всё вложенное Богатство (4) — Белому")
+    check(wp == 7 and any("вложил меньше 2" in l and "Игрок1" in l for l in g.S.log_public.values()), "Белый вложил 1 < 2 — −3 Склонности народа")
+    check(g.Res.get("Yellow", "army") == 11, "трофеи: армия претендента — союзнику трона")
+    pick("Red", "Сменить ему класс")
+    pick("Red", "Патриций")
+    check(E('S.players.White.class') == "patrician" and E('S.war') is None, "кара: смена класса (смерть персонажа)")
+
+    print("Гражданская война претендентов: ничья — первому претенденту")
+    reset(None)
+    L('S.claim = {color = "Red"}; vvClaimBtn(makePlayer("White"))')
+    check(E('S.war.kind') == "claimants" and E('S.war.d') == "Red", "вторая претензия — война претендентов")
+    for c in ("White", "Red", "Yellow"):
+        bid(c, side=None)
+    L('dlg("White", 1); dlg("Red", 1); dlg("Yellow", 1)')
+    pick("Red", "половину")
+    check(E('S.winner') == "Red" and E('S.claim') is None, "ничья 0 : 0 — садится первый претендент")
+    L('dlg("Red", 2)')
+
+    print("Гражданская война: Победитель вложил последнее")
+    reset()
+    L('S.players.Red.res.church = 1; vvClaimBtn(makePlayer("White"))')
+    bid("White", amounts={"army": 4})
+    bid("Red", amounts={"church": 1})
+    bid("Yellow")
+    check(E('S.winner') == "Red", "во время войны переворота по нулю нет")
+    L('dlg("White", 1); dlg("Red", 1); dlg("Yellow", 1)')
+    pick("White", "половину")
+    L('dlg("White", 2); flushTimers()')
+    check(E('S.winner') == "White", "претендент победил и сел")
+    L('for _, c in ipairs(S.order) do UIx.clearDialogs(c) end; S.winner = nil; S.war = nil')
+
 
 def test_throne(lua, g):
     L = lua.execute
@@ -943,6 +1112,8 @@ def test_throne(lua, g):
     L('S.current = "White"; S.pending = {}; S.claim = {color = "Red"}; S.players.White.res.church = 30')
     L('vvClaimBtn(makePlayer("White"))')
     check(E('S.claim.color') == "Red" and any("вторую претензию" in l for l in logs(4)), "вторая претензия — Гражданская война претендентов")
+    check(E('S.war ~= nil') and E('S.war.kind') == "claimants", "война претендентов началась в модуле")
+    L('War.cancel(" (тест)"); for _, c in ipairs(S.order) do UIx.clearDialogs(c) end')
     L('S.claim = nil; yd = makeCard("yad-v-kubke", "Red"); S.plots = {Red = yd.getGUID()}')
     L('vvClaimBtn(makePlayer("White")); dlg("Red", 1)')
     check(E('S.claim') is None and g.Res.get("White", "church") == 25, "«Яд в кубке»: претензия отменена, претендент −5")
@@ -1193,6 +1364,7 @@ def main():
     test_turns(lua, g)
     test_effects(lua, g)
     test_throne(lua, g)
+    test_war(lua, g)
 
     print("Лог")
     body = tab_body(lua, "Лог партии")

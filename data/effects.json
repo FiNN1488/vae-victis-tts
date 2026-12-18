@@ -7,7 +7,7 @@
       {"op": "change", "who": "holder", "res": "army", "n": 1},
       {"op": "change", "who": "me", "res": "influence", "n": 1}
     ],
-    "manual_note": "Запрет играть военные карты против Победителя — следят игроки."
+    "manual_note": "Карты войны автор играет только за трон (модуль следит)."
   },
   "dezertirstvo": {
     "automation": "auto", "place": "target",
@@ -133,17 +133,17 @@
   "dolg": {"automation": "auto", "debt": true, "place": "target", "on_place": [{"op": "loan"}], "on_author_turn_start": [{"op": "change", "who": "me", "res": "influence", "n": 1}], "buttons": [{"label": "Погасить долг", "who": "holder", "own_turn": true, "do": [{"op": "repay"}]}], "manual_note": "Пока «Долг» лежит, голос должника подаёт Патриций, а Патриций получает 1 Влияния в начале своего хода. Погашение — кнопка на карте: сумма +2 Богатства."},
   "kancelyariya": {"automation": "auto", "chancery": true, "place": "self", "manual_note": "Принятый закон Чиновник может положить сюда: модуль спросит. Закон вступит в силу в начале его следующего хода."},
   "blagoslovenie": {"automation": "auto", "blesses": true, "attach": "law", "buttons": [{"label": "Переложить на другой закон", "who": "author", "own_turn": true, "do": [{"op": "rebless"}]}], "manual_note": "Благословлённый закон не снимается картами вроде «Сожжения указов». Новый эффект карты FiNN ещё придумает."},
-  "delatel-koroley": {"automation": "manual", "manual_note": "Заговор и война — этапы 5–6."},
-  "usluga": {"automation": "manual", "unremovable": true, "manual_note": "Требование и его выполнение — следят игроки; потери Победителя — этап 5. Выполнена — Аристократ забирает её обратно в свою зону классовых карт."},
+  "delatel-koroley": {"automation": "manual", "plot_trigger": "war", "manual_note": "Когда объявят войну Победителю, модуль сам спросит, раскрыть ли заговор (если аристократия Победителя ниже вашей). Потом верните карту в зону классовых карт."},
+  "usluga": {"automation": "auto", "unremovable": true, "returns_on_fall": true, "on_turn_start": [{"op": "usluga_toll"}], "buttons": [{"label": "Требование", "who": "author", "own_turn": true, "do": [{"op": "usluga_demand"}]}, {"label": "Выполнено", "who": "author", "do": [{"op": "usluga_done"}]}], "manual_note": "Выполнимость требования решают игроки."},
   "kraynyaya-mera": {"automation": "manual", "manual_note": "Достаньте нужную карту из коробки модуля или из коробки стола вручную; сама «Крайняя мера» уходит в коробку."},
   "kuluarnyy-sgovor": {"automation": "manual", "plot_trigger": "vote_passed", "manual_note": "После голосования модуль сам спросит, раскрыть ли заговор (если закон принят, а кто-то голосовал против). Потом верните карту в зону классовых карт."},
   "yad-v-kubke": {"automation": "manual", "plot_trigger": "claim", "claim_penalty": 5, "manual_note": "Когда кто-то объявит претензию, модуль сам спросит, раскрыть ли заговор. Потом верните карту в зону классовых карт."},
 
-  "generalnoe-srazhenie": {"automation": "manual", "manual_note": "Гражданская война — этап 6."},
-  "perebezhchik": {"automation": "manual", "manual_note": "Гражданская война — этап 6."},
-  "voennye-postavki": {"automation": "manual", "manual_note": "Гражданская война — этап 6."},
-  "svyaschennaya-voyna": {"automation": "manual", "manual_note": "Гражданская война — этап 6."},
-  "kto-ne-s-nami-tot-protiv-nas": {"automation": "manual", "manual_note": "Гражданская война — этап 6."},
+  "generalnoe-srazhenie": {"automation": "auto", "precheck": ["war_open"], "on_play": [{"op": "war_double_army"}]},
+  "perebezhchik": {"automation": "auto", "precheck": ["war_after"], "on_play": [{"op": "war_defect"}]},
+  "voennye-postavki": {"automation": "auto", "precheck": ["war_open"], "on_play": [{"op": "war_supplies"}]},
+  "svyaschennaya-voyna": {"automation": "auto", "precheck": ["war_open"], "on_play": [{"op": "war_church_back"}]},
+  "kto-ne-s-nami-tot-protiv-nas": {"automation": "auto", "precheck": ["war_open"], "on_play": [{"op": "war_everyone"}]},
   "soldaty-u-dverey": {"automation": "auto", "precheck": ["vote_active"], "on_play": [{"op": "vote_exclude"}]},
   "lobbi": {"automation": "auto", "precheck": ["vote_voter"], "on_play": [{"op": "vote_double"}]},
   "s-amvona": {"automation": "auto", "precheck": ["vote_active"], "on_play": [{"op": "vote_pulpit"}]},

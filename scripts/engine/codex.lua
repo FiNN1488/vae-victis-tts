@@ -230,7 +230,8 @@ end
 function Codex.newRecord(author, text, how, supporters)
   S.law_seq = Util.int(S.law_seq) + 1
   return {uid = S.law_seq, text = text, author = author, author_name = Seats.name(author),
-          how = how, supporters = supporters or {}, round = Util.int(S.round), winner_law = author == S.winner}
+          how = how, supporters = supporters or {}, round = Util.int(S.round), winner_law = author == S.winner,
+          reign = author == S.winner and S.reign or nil}
 end
 
 -- Где лежит свободная «Канцелярия» (запись реестра) или nil
@@ -434,7 +435,10 @@ function Codex.menu(player)
   if Play.busy(color) or UIx.hasDialog(color) then return end
   local opts, acts = {}, {}
   if S.winner == color and S.current == color then
-    if Vote.used(color) then
+    if War.active() then
+      table.insert(opts, "Идёт Гражданская война — законы после неё")
+      table.insert(acts, false)
+    elseif Vote.used(color) then
       table.insert(opts, "Голосование в этот ход уже было")
       table.insert(acts, false)
     else

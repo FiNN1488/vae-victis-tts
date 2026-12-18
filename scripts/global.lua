@@ -30,6 +30,7 @@ function onLoad(saved)
   if S.started then
     Codex.layout()
     Throne.refreshMarker()
+    War.resume()
   end
 end
 
