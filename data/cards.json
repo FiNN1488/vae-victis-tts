@@ -203,7 +203,14 @@
       "while_active": [],
       "on_leave": [],
       "place": "winner",
-      "manual_note": "5 Влияния при падении трона — этап 5."
+      "on_throne_fall": [
+        {
+          "op": "change",
+          "who": "me",
+          "res": "influence",
+          "n": 5
+        }
+      ]
     },
     {
       "id": "sluhi-pri-dvore",
@@ -387,12 +394,18 @@
       "border_color": "#8e44ad",
       "note": "Отмена «законом». Связь с Чиновником.",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "cancel_pending"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "manual_note": "Голосование и «Канцелярия» — этап 5."
+      "precheck": [
+        "pending_law"
+      ]
     },
     {
       "id": "sponsorstvo",
@@ -430,7 +443,7 @@
       "while_active": [],
       "on_leave": [],
       "place": "winner",
-      "manual_note": "Переход к новому Победителю — этап 5."
+      "follows_throne": true
     },
     {
       "id": "vykup",
@@ -937,7 +950,11 @@
       "while_active": [],
       "on_leave": [],
       "place": "winner",
-      "manual_note": "Переход карты к игроку с большей Склонностью народа — этап 5."
+      "on_author_turn_start": [
+        {
+          "op": "plebiscite"
+        }
+      ]
     },
     {
       "id": "pamflety",
@@ -1062,12 +1079,19 @@
       "border_color": "#27ae60",
       "note": "",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "codex_remove_choose",
+          "prompt": "Какой закон снять? Он должен быть связан с народными картами или Склонностью народа — это решает стол."
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "manual_note": "Кодекс — этап 5."
+      "precheck": [
+        "codex_not_empty"
+      ]
     },
     {
       "id": "veto",
@@ -1106,12 +1130,19 @@
       "border_color": "#7f8c8d",
       "note": "Цена отмены: 3 за верхний закон, +1 за каждый закон над нужным (FiNN 16–17.12.2026). Приходит с первым законом.",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "propose_cancel"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "manual_note": "Голосование и лестница цены отмены — этап 5."
+      "precheck": [
+        "codex_not_empty",
+        "no_vote_this_turn"
+      ]
     },
     {
       "id": "zakonoproekt",
@@ -1128,12 +1159,18 @@
       "border_color": "#7f8c8d",
       "note": "Так не-Победитель предлагает закон (FiNN 10.12.2026). Приходит с первым законом.",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "propose_law"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "manual_note": "Голосование — этап 5."
+      "precheck": [
+        "no_vote_this_turn"
+      ]
     },
     {
       "id": "chrezvychaynaya-mera",
@@ -1150,12 +1187,15 @@
       "border_color": "#1c1c1c",
       "note": "",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "law_now"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": [],
-      "manual_note": "Законы — этап 5."
+      "on_leave": []
     },
     {
       "id": "taynyy-ukaz",
@@ -1172,12 +1212,16 @@
       "border_color": "#1c1c1c",
       "note": "Убран отсчёт «через 3 хода».",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "law_now",
+          "secret": true
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
-      "on_leave": [],
-      "manual_note": "Кодекс — этап 5."
+      "on_leave": []
     },
     {
       "id": "konfiskaciya",
@@ -1194,12 +1238,18 @@
       "border_color": "#1c1c1c",
       "note": "Имущество трона сгорает вместе с ним.",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "confiscate"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "manual_note": "Собственность трона — этап 5."
+      "precheck": [
+        "other_sphere"
+      ]
     },
     {
       "id": "gvardiya",
@@ -1250,11 +1300,18 @@
       "owner_class": "Патриций",
       "set_copies": 2,
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
+      "debt": true,
+      "place": "target",
+      "on_place": [
+        {
+          "op": "loan"
+        }
+      ],
       "on_author_turn_start": [
         {
           "op": "change",
@@ -1263,7 +1320,19 @@
           "n": 1
         }
       ],
-      "manual_note": "Заём (не меньше 3 Богатства) и погашение (+2) — вручную; голос должника — этап 5. +1 Влияния Патрицию в начале его хода считается сам."
+      "buttons": [
+        {
+          "label": "Погасить долг",
+          "who": "holder",
+          "own_turn": true,
+          "do": [
+            {
+              "op": "repay"
+            }
+          ]
+        }
+      ],
+      "manual_note": "Пока «Долг» лежит, голос должника подаёт Патриций, а Патриций получает 1 Влияния в начале своего хода. Погашение — кнопка на карте: сумма +2 Богатства."
     },
     {
       "id": "kancelyariya",
@@ -1282,12 +1351,14 @@
       "owner_class": "Чиновник",
       "set_copies": 1,
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "manual_note": "Законы — этап 5."
+      "chancery": true,
+      "place": "self",
+      "manual_note": "Принятый закон Чиновник может положить сюда: модуль спросит. Закон вступит в силу в начале его следующего хода."
     },
     {
       "id": "blagoslovenie",
@@ -1306,12 +1377,26 @@
       "owner_class": "Епископ",
       "set_copies": 1,
       "timing": "own_turn",
-      "automation": "manual",
+      "automation": "auto",
       "on_play": [],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "manual_note": "Кодекс — этап 5."
+      "blesses": true,
+      "attach": "law",
+      "buttons": [
+        {
+          "label": "Переложить на другой закон",
+          "who": "author",
+          "own_turn": true,
+          "do": [
+            {
+              "op": "rebless"
+            }
+          ]
+        }
+      ],
+      "manual_note": "Благословлённый закон не снимается картами вроде «Сожжения указов». Новый эффект карты FiNN ещё придумает."
     },
     {
       "id": "delatel-koroley",
@@ -1396,7 +1481,8 @@
       "on_success": [],
       "on_fail": [],
       "after_reveal": "return_to_owner",
-      "manual_note": "Заговор и голосование — этап 5."
+      "plot_trigger": "vote_passed",
+      "manual_note": "После голосования модуль сам спросит, раскрыть ли заговор (если закон принят, а кто-то голосовал против). Потом верните карту в зону классовых карт."
     },
     {
       "id": "yad-v-kubke",
@@ -1426,7 +1512,9 @@
       "on_success": [],
       "on_fail": [],
       "after_reveal": "return_to_owner",
-      "manual_note": "Заговор и трон — этап 5."
+      "plot_trigger": "claim",
+      "claim_penalty": 5,
+      "manual_note": "Когда кто-то объявит претензию, модуль сам спросит, раскрыть ли заговор. Потом верните карту в зону классовых карт."
     },
     {
       "id": "kraynyaya-mera",
@@ -1577,12 +1665,18 @@
       "border_color": "#c0392b",
       "note": "Вне очереди. Армия не пускает.",
       "timing": "vote",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "vote_exclude"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "manual_note": "Голосование — этап 5."
+      "precheck": [
+        "vote_active"
+      ]
     },
     {
       "id": "lobbi",
@@ -1599,12 +1693,18 @@
       "border_color": "#c9a227",
       "note": "Вне очереди. Деньги утяжеляют. С «Долгом» даёт Патрицию 3 голоса.",
       "timing": "vote",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "vote_double"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "manual_note": "Голосование — этап 5."
+      "precheck": [
+        "vote_voter"
+      ]
     },
     {
       "id": "s-amvona",
@@ -1621,12 +1721,18 @@
       "border_color": "#b8c0c8",
       "note": "Вне очереди. Церковь грозит.",
       "timing": "vote",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "vote_pulpit"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "manual_note": "Голосование — этап 5."
+      "precheck": [
+        "vote_active"
+      ]
     },
     {
       "id": "referendum",
@@ -1643,12 +1749,18 @@
       "border_color": "#27ae60",
       "note": "Вне очереди. Народ решает по популярности.",
       "timing": "vote",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "vote_referendum"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "manual_note": "Голосование — этап 5."
+      "precheck": [
+        "vote_active"
+      ]
     },
     {
       "id": "sozhzhenie-ukazov",
@@ -1665,12 +1777,24 @@
       "border_color": "#c0392b",
       "note": "Армия копает, как переворот: благословлённые законы пропускает.",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "codex_burn_top"
+        },
+        {
+          "op": "change",
+          "who": "me",
+          "res": "people",
+          "n": -2
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "manual_note": "Кодекс — этап 5."
+      "precheck": [
+        "codex_not_empty"
+      ]
     },
     {
       "id": "precedent",
@@ -1687,12 +1811,18 @@
       "border_color": "#8e44ad",
       "note": "Аристократия двигает глубину законов.",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "codex_move"
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "manual_note": "Кодекс — этап 5."
+      "precheck": [
+        "codex_not_empty"
+      ]
     },
     {
       "id": "privilegiya",
@@ -1714,7 +1844,8 @@
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "manual_note": "Кодекс — этап 5."
+      "attach": "law",
+      "manual_note": "Выбранный закон на вас не действует — следит стол. Закон ушёл из Кодекса — карта в сброс сама."
     },
     {
       "id": "greh-gordyni",
@@ -1731,12 +1862,25 @@
       "border_color": "#b8c0c8",
       "note": "Противовес Мечу Бренна.",
       "timing": "own_turn",
-      "automation": "manual",
-      "on_play": [],
+      "automation": "auto",
+      "on_play": [
+        {
+          "op": "change",
+          "who": "winner",
+          "res": "church",
+          "n": {
+            "neg": {
+              "count": "codex"
+            }
+          }
+        }
+      ],
       "on_turn_start": [],
       "while_active": [],
       "on_leave": [],
-      "manual_note": "Кодекс — этап 5."
+      "precheck": [
+        "winner"
+      ]
     },
     {
       "id": "reviziya",

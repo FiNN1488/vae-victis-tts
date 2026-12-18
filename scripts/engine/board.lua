@@ -175,7 +175,9 @@ function Board.seatText(color)
     if S.started then return seat.name .. " — не играет" end
     return seat.name .. " — место свободно"
   end
-  return Seats.name(color) .. " — " .. Data.class[p.class].name
+  local t = Seats.name(color) .. " — " .. Data.class[p.class].name
+  if S.winner == color then t = t .. " · ПОБЕДИТЕЛЬ" end
+  return t
 end
 
 function Board.refreshSeat(color)

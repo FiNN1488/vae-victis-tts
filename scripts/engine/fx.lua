@@ -42,6 +42,7 @@ function Fx.val(v, ctx)
     if v.neg ~= nil then return -Fx.val(v.neg, ctx) end
     if v.half ~= nil then return math.floor(Fx.val(v.half, ctx) / 2) end
     if v.count == "my_spheres" then return #Play.spheresOf(ctx.me) end
+    if v.count == "codex" then return Codex.count() end
     if v.res then return Res.get(Fx.who(v.who or "me", ctx), Fx.rid(v.res, ctx)) end
     if v.min then
       local m = nil
@@ -98,6 +99,16 @@ function Fx.removePermanent(entry, byColor, why)
   Piles.discard(entry.obj)
   local where = entry.info.holder and entry.info.holder ~= "center" and (" (лежала перед " .. Log.who(entry.info.holder) .. ")") or ""
   Log.add(string.format("%s убирает в сброс %s%s%s.", Log.who(byColor), name(entry.card), where, why or ""))
+end
+
+-- Классовая карта возвращается к автору в его зону классовых карт
+function Fx.returnClassCard(e)
+  local o, author = e.obj, e.info.author
+  if not o then return end
+  o.clearButtons()
+  o.setLock(false)
+  o.setRotation({0, Board.cardRot(author), 0})
+  o.setPositionSmooth(Board.seatZonePos(author, "class", 2), false, true)
 end
 
 -- Защищена ли сфера (на ней лежит карта с protects_sphere)
@@ -214,6 +225,21 @@ function Fx.precheck(color, c)
         if Fx.removable(e) and e.info.author ~= color then any = true end
       end
       if not any then return "На столе нет чужих постоянных карт, которые можно снять." end
+    elseif p == "winner" then
+      if not S.winner then return "Трона ещё нет — карте не на кого действовать." end
+    elseif p == "codex_not_empty" then
+      if Codex.count() == 0 then return "В Кодексе нет законов." end
+    elseif p == "vote_active" then
+      if not Vote.active() then return "Эту карту играют только во время голосования." end
+    elseif p == "vote_voter" then
+      if not (Vote.active() and Util.contains(S.vote.voters, color)) then return "Вы не голосуете в этом голосовании." end
+    elseif p == "pending_law" then
+      if not ((Vote.active() and S.vote.kind == "law") or S.chancery) then
+        return "Нет закона, который ещё не вступил в силу (на голосовании или в «Канцелярии»)."
+      end
+    elseif p == "no_vote_this_turn" then
+      if Vote.used(color) then return "Голосование в этот ход у вас уже было." end
+      if Vote.active() then return "Уже идёт голосование." end
     elseif p == "discard_not_empty" then
       if #Piles.objects("discard") == 0 then return "Сброс пуст." end
     end
@@ -797,6 +823,251 @@ ops.archive = function(a, ctx, nxt)
   end)
 end
 
+---------------------------------------------------------------------------
+-- Трон, Кодекс и голосования (этап 5; engine/codex.lua, vote.lua, throne.lua)
+---------------------------------------------------------------------------
+
+-- «Законопроект»: свой закон на голосование
+ops.propose_law = function(a, ctx, nxt)
+  Vote.proposeLaw(ctx.me, ctx.card.name, function() nxt() end)
+end
+
+-- «Созыв Совета»: отмена закона голосованием, надбавку делят поддержавшие
+ops.propose_cancel = function(a, ctx, nxt)
+  Vote.proposeCancel(ctx.me, ctx.card.name, function() nxt() end)
+end
+
+-- «Чрезвычайная мера»: закон без голосования (может лечь в «Канцелярию»)
+-- «Тайный указ» (secret): рубашкой вверх наверх Кодекса, раскроется в начале
+-- следующего хода автора
+ops.law_now = function(a, ctx, nxt)
+  local prompt = a.secret and "Текст тайного указа (его увидят только при раскрытии):" or "Текст закона (вводится без голосования):"
+  UIx.askText(ctx.me, prompt, function(text)
+    if not text then
+      Log.add(Log.who(ctx.me) .. " не вписал закон — " .. name(ctx.card) .. " сыграна впустую.")
+      return nxt()
+    end
+    local rec = Codex.newRecord(ctx.me, text, a.secret and "secret" or "emergency")
+    if a.secret then
+      rec.hidden = true
+      Codex.push(rec)
+      Log.add("", string.format("Текст тайного указа %s: «%s».", Log.who(ctx.me), text))
+      return nxt()
+    end
+    Codex.add(rec, {chancery = true}, function() nxt() end)
+  end)
+end
+
+-- Выбрать закон Кодекса; filter(rec, i) — какие можно
+local function chooseLaw(ctx, prompt, filter, cb)
+  local labels, idx = Codex.choices(filter)
+  if #labels == 0 then
+    Log.add(name(ctx.card) .. ": подходящих законов в Кодексе нет.")
+    return cb(nil)
+  end
+  Fx.askList(ctx.me, prompt, labels, function(k) cb(idx[k]) end)
+end
+
+-- «Сожжение указов»: верхний неблагословлённый закон — из игры
+ops.codex_burn_top = function(a, ctx, nxt)
+  local i = Codex.topUnblessed()
+  if not i then
+    Log.add(name(ctx.card) .. ": в Кодексе нет неблагословлённых законов.")
+    return nxt()
+  end
+  Codex.remove(i, "сожжён: " .. name(ctx.card))
+  nxt()
+end
+
+-- «Манифест о свободах» и т.п.: снять выбранный закон (подходит ли — решает стол)
+ops.codex_remove_choose = function(a, ctx, nxt)
+  chooseLaw(ctx, a.prompt or "Какой закон снять?", nil, function(i)
+    if i then Codex.remove(i, "снят: " .. name(ctx.card)) end
+    nxt()
+  end)
+end
+
+-- «Прецедент»: переложить закон на любое место
+ops.codex_move = function(a, ctx, nxt)
+  if Codex.count() < 2 then
+    Log.add(name(ctx.card) .. ": в Кодексе меньше двух законов — переставлять нечего.")
+    return nxt()
+  end
+  chooseLaw(ctx, "Какой закон переложить?", nil, function(i)
+    if not i then return nxt() end
+    local n = Codex.count()
+    local labels = {}
+    for pos = 1, n do table.insert(labels, pos == 1 and "Наверх (1-й сверху)" or (pos .. "-й сверху")) end
+    Fx.askList(ctx.me, "Куда положить? Сейчас он " .. (n - i + 1) .. "-й сверху.", labels, function(k)
+      Codex.move(i, n - (k or 1) + 1)
+      nxt()
+    end)
+  end)
+end
+
+-- «Верховный суд»: отменить закон на голосовании или в «Канцелярии»
+ops.cancel_pending = function(a, ctx, nxt)
+  if S.vote and S.vote.kind == "law" and not S.vote.closed then
+    S.vote.cancelled = true
+    Log.add(string.format("%s: закон на голосовании отменён (%s).", Log.who(ctx.me), name(ctx.card)))
+    Vote.tally()
+    return nxt()
+  end
+  if S.chancery then
+    local rec = S.chancery.law
+    S.chancery = nil
+    local o = rec.guid and getObjectFromGUID(rec.guid)
+    if o then o.setLock(false) Changer.toBox(o) end
+    Log.add(string.format("%s: закон %s в «Канцелярии» отменён (%s).", Log.who(ctx.me), Codex.title(rec), name(ctx.card)))
+    Codex.refreshNotebook()
+    return nxt()
+  end
+  Log.add(name(ctx.card) .. ": нет закона, который ещё не вступил в силу.")
+  nxt()
+end
+
+-- Карты голосования вне очереди
+ops.vote_exclude = function(a, ctx, nxt)
+  local v = S.vote
+  local list = {}
+  for _, c in ipairs(v and v.voters or {}) do
+    if not v.excluded[c] then table.insert(list, c) end
+  end
+  if #list == 0 then return nxt() end
+  Fx.askList(ctx.me, "Кто не участвует в голосовании?", playerLabels(list), function(i)
+    local c = list[i] or list[1]
+    if S.vote == v then
+      v.excluded[c] = true
+      Log.add(string.format("%s не участвует в голосовании (%s). Большинство считается без него.", Log.who(c), name(ctx.card)))
+      Vote.checkComplete()
+    end
+    nxt()
+  end)
+end
+
+ops.vote_double = function(a, ctx, nxt)
+  local v = S.vote
+  if v then
+    v.weight[ctx.me] = 2
+    Log.add(string.format("%s: в этом голосовании его голос считается за два (%s).", Log.who(ctx.me), name(ctx.card)))
+  end
+  nxt()
+end
+
+ops.vote_pulpit = function(a, ctx, nxt)
+  local v = S.vote
+  Fx.askList(ctx.me, "Угоден ли закон Богу? Кто проголосует иначе, −2 Склонности церкви.", {"«За»", "«Против»"}, function(i)
+    if S.vote == v and v then
+      v.pulpit = {side = (i == 1), by = ctx.me}
+      Log.add(string.format("%s с амвона объявляет: %s.", Log.who(ctx.me), i == 1 and "«за»" or "«против»"))
+    end
+    nxt()
+  end)
+end
+
+ops.vote_referendum = function(a, ctx, nxt)
+  if S.vote then
+    S.vote.referendum = true
+    Log.add(name(ctx.card) .. ": побеждает сторона, чьи сторонники в сумме имеют больше Склонности народа.")
+  end
+  nxt()
+end
+
+-- «Конфискация»: сфера другого игрока — в собственность трона
+ops.confiscate = function(a, ctx, nxt)
+  chooseSphere(ctx, "Какую сферу забрать в собственность трона", function(owner, sphere)
+    if not sphere then return nxt() end
+    for _, e in ipairs(attachedTo(sphere.getGUID())) do Fx.removePermanent(e, ctx.me, " — сфера ушла трону") end
+    Throne.confiscate(sphere)
+    Log.add(string.format("%s забирает сферу «%s» у %s в собственность трона (%s). Трон падёт — сфера уйдёт в сброс.",
+      Log.who(ctx.me), sphereName(sphere), Log.who(owner), name(ctx.card)))
+    nxt()
+  end)
+end
+
+-- «Плебисцит»: в начале хода автора — к игроку, у кого народа больше, чем у Победителя
+ops.plebiscite = function(a, ctx, nxt)
+  local w = S.winner
+  if not w then return nxt() end
+  local best, who, tie = Res.get(w, "people"), nil, false
+  for _, c in ipairs(S.order) do
+    if c ~= w then
+      local v = Res.get(c, "people")
+      if v > best then best, who, tie = v, c, false
+      elseif who and v == best then tie = true end
+    end
+  end
+  local info = S.permanents[ctx.obj.getGUID()]
+  if who and not tie and info and who ~= info.author then
+    Log.add(string.format("%s переходит к %s: у него Склонность народа выше, чем у Победителя.", name(ctx.card), Log.who(who)))
+    info.author = who
+  end
+  nxt()
+end
+
+-- «Долг»: дать игроку в долг (не меньше min_loan Богатства); он вправе отказаться
+ops.loan = function(a, ctx, nxt)
+  local debtor = ctx.holder
+  local D = Data.rules.debt or {}
+  local minLoan = Util.int(D.min_loan or 3)
+  local have = Res.get(ctx.me, "wealth")
+  local info = S.permanents[ctx.obj.getGUID()]
+  local function giveBack(msg)
+    S.permanents[ctx.obj.getGUID()] = nil
+    Fx.returnClassCard({obj = ctx.obj, info = {author = ctx.me}, card = ctx.card})
+    if msg then Log.add(msg) end
+    nxt()
+  end
+  for _, e in ipairs(Fx.permanents()) do
+    if e.guid ~= ctx.obj.getGUID() and e.card and e.card.debt and e.info.holder == debtor and e.info.loan then
+      return giveBack("На " .. Log.who(debtor) .. " уже лежит «Долг» — второй нельзя.")
+    end
+  end
+  if have < minLoan then return giveBack(string.format("%s: в долг дают не меньше %d Богатства.", Log.who(ctx.me), minLoan)) end
+  Fx.askNumber(ctx.me, "Сколько Богатства дать в долг " .. Log.who(debtor) .. "?", minLoan, have, 1, function(n)
+    UIx.ask(debtor, string.format("%s предлагает вам в долг %d Богатства. Пока долг лежит, ваш голос на голосованиях подаёт он. Погашение — сумма +%d.",
+      Log.who(ctx.me), n, Util.int(D.repay_extra or 2)), {"Взять в долг", "Отказаться"}, function(i)
+      if i ~= 1 then return giveBack(Log.who(debtor) .. " отказывается от займа.") end
+      Res.transfer(ctx.me, debtor, "wealth", n, "заём:")
+      if info then info.loan = n end
+      Log.add(string.format("%s берёт в долг %d Богатства у %s.", Log.who(debtor), n, Log.who(ctx.me)))
+      nxt()
+    end)
+  end)
+end
+
+-- Погасить «Долг»: сумма + repay_extra Богатства Патрицию, карта — к нему
+ops.repay = function(a, ctx, nxt)
+  local info = S.permanents[ctx.obj.getGUID()]
+  if not (info and info.loan) then return nxt() end
+  local D = Data.rules.debt or {}
+  local sum = Util.int(info.loan) + Util.int(D.repay_extra or 2)
+  local debtor = ctx.actor or ctx.holder
+  if Res.get(debtor, "wealth") < sum then
+    Seats.tell(Player[debtor], string.format("Погашение — %d Богатства, у вас меньше.", sum))
+    return nxt()
+  end
+  Res.transfer(debtor, info.author, "wealth", sum, "погашение долга:")
+  S.permanents[ctx.obj.getGUID()] = nil
+  Fx.returnClassCard({obj = ctx.obj, info = info, card = ctx.card})
+  Log.add(string.format("%s гасит долг: «Долг» возвращается к %s.", Log.who(debtor), Log.who(info.author)))
+  nxt()
+end
+
+-- «Благословение»: переложить на другой закон
+ops.rebless = function(a, ctx, nxt)
+  local info = S.permanents[ctx.obj.getGUID()]
+  if not info then return nxt() end
+  chooseLaw(ctx, "На какой закон переложить " .. name(ctx.card) .. "?", nil, function(i)
+    if i then
+      info.on_law = Codex.list()[i].uid
+      Log.add(string.format("%s перекладывает %s на закон %s.", Log.who(ctx.me), name(ctx.card), Codex.title(Codex.list()[i])))
+      Codex.layout()
+    end
+    nxt()
+  end)
+end
+
 -- Выполнить список действий по очереди; done вызывается в конце
 function Fx.run(list, ctx, done)
   ctx.vars = ctx.vars or {}
@@ -920,6 +1191,27 @@ function Fx.register(color, obj, c, done)
   end
   if info.holder and info.holder ~= color and info.holder ~= "center" then
     Log.add(string.format("%s кладёт %s перед %s.", Log.who(color), name(c), Log.who(info.holder)))
+  end
+  -- карта ложится на закон Кодекса («Благословение», «Привилегия»)
+  if c.attach == "law" then
+    local labels, idx = Codex.choices()
+    if #labels == 0 then
+      S.permanents[g] = nil
+      if info.class then Fx.returnClassCard({obj = obj, info = info}) else Piles.toHand(obj, color) end
+      Log.add(name(c) .. ": в Кодексе нет законов — карта вернулась.")
+      return done()
+    end
+    return Fx.askList(color, "На какой закон положить " .. name(c) .. "?", labels, function(k)
+      local i = idx[k] or idx[1]
+      info.on_law = Codex.list()[i].uid
+      Log.add(string.format("%s кладёт %s на закон %s.", Log.who(color), name(c), Codex.title(Codex.list()[i])))
+      Codex.layout()
+      done()
+    end)
+  end
+  -- что делает карта, когда легла («Долг»: заём)
+  if c.on_place and #c.on_place > 0 then
+    return Fx.run(c.on_place, {me = color, holder = info.holder, target = info.holder, card = c, obj = obj, vars = {}}, done)
   end
   done()
 end

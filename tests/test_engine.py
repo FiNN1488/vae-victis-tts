@@ -333,7 +333,7 @@ def test_turns(lua, g):
     check(lua.eval('S.permanents[card1.getGUID()] ~= nil'), "постоянная карта учтена за автором")
     check(any("разыгрывает" in l and "платит" in l for l in last_logs(g, 3)), "розыгрыш и оплата в логе")
 
-    church = "greh-gordyni"   # разовая, эффект пока ручной
+    church = "svyaschennaya-voyna"   # разовая, эффект пока ручной (война — этап 6)
     lua.execute(f'card2 = makeCard("{church}", "White"); playCard("White", card2, "White", 2, 10)')
     check(lua.eval('dlgButtons("White")') == 2, "чужое сословие: только Влияние (и отмена)")
     i1 = g.Res.get("White", "influence")
@@ -358,7 +358,7 @@ def test_turns(lua, g):
           "Богатства 0 — окно не открылось, карта вернулась в руку")
     check(any("Не хватает" in c for c in to_py(lua.eval("_chat"))[-2:]), "сообщение «Не хватает ресурсов»")
 
-    lua.execute(f'card4 = makeCard("{church}", "Red"); playCard("Red", card4, "Red", 2, 10)')
+    lua.execute('card4 = makeCard("greh-gordyni", "Red"); playCard("Red", card4, "Red", 2, 10)')
     check(lua.eval('Play.handAt(card4.getPosition())') == "Red", "не в свой ход карту сыграть нельзя")
     win = lua.eval('findCard("Победитель")')
     lua.execute(f'card5 = makeCard("{win}", "White"); playCard("White", card5, "White", 2, 10)')
@@ -778,7 +778,7 @@ def test_effects(lua, g):
 
     print("Эффекты: ручные карты")
     L('S.players.White.res.influence = 20')
-    L('mn = makeCard("manifest-o-svobodah", "White"); playCard("White", mn, "White", 0, 6); dlg("White", 1); flushTimers()')
+    L('mn = makeCard("generalnoe-srazhenie", "White"); playCard("White", mn, "White", 0, 6); dlg("White", 1); flushTimers()')
     check(any("вручную" in l for l in last_logs(g, 4)), "у ручной карты в логе — «применяется вручную»")
 
 

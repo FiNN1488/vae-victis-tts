@@ -158,7 +158,11 @@ end
 
 function Play.start(color, obj)
   local c = cardOf(obj)
-  if not c or c.category == "law" then return end
+  if not c then return end
+  if c.category == "law" then
+    if Piles.inCenter("discard", obj.getPosition()) then return end
+    return Codex.playFromPast(color, obj, back)
+  end
   local name = "«" .. c.name .. "»"
 
   if Piles.inCenter("discard", obj.getPosition()) then

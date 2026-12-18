@@ -18,6 +18,7 @@ function onLoad(saved)
   S.token_zones = S.token_zones or {}
   S.pending = S.pending or {}
   S.permanents = S.permanents or {}
+  S.codex = S.codex or {}
 
   Board.drawLines()
   Board.build(false)
@@ -26,6 +27,10 @@ function onLoad(saved)
   Play.restore()
   Fx.restoreButtons()
   Log.refreshNotebook()
+  if S.started then
+    Codex.layout()
+    Throne.refreshMarker()
+  end
 end
 
 function onSave()
@@ -80,6 +85,17 @@ function vvDlgBtn(player, value, id)
   local color, i = id:match("^dlg_(%a+)_(%d+)$")
   if color then UIx.answer(player, color, tonumber(i)) end
 end
+
+-- Поле ввода текста в окне вопроса: id вида dlgin_<цвет>
+function vvDlgText(player, value, id)
+  local color = id and id:match("^dlgin_(%a+)$")
+  if color and player.color == color then UIx.typed(color, value) end
+end
+
+-- Трон и Кодекс (engine/throne.lua, engine/codex.lua)
+function vvClaimBtn(player) Throne.claimBtn(player) end
+function vvCodexBtn(player) Codex.menu(player) end
+function vvThroneHostBtn(player) Throne.hostMenu(player) end
 
 -- Кнопки на подставках жетонов (engine/tokens.lua)
 function vvTokenMinus(obj, playerColor) Tokens.click(obj, playerColor, -1) end
