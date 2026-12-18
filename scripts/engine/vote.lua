@@ -185,6 +185,27 @@ function Vote.askNext(ctrl)
   end, nil, function() return S.vote == v and not v.closed and v.ballots[who] == nil and not v.excluded[who] end)
 end
 
+-- После загрузки стола (и «Перемотки» TTS) окна пропали: спросить заново
+-- тех, кто ещё не голосовал; если голоса все — подвести итог.
+-- Колбэк инициатора не сохраняется: карта, вынесшая закон, уже сыграна.
+function Vote.resume()
+  local v = S.vote
+  if not v or v.closed then return end
+  v.closing = nil
+  v.queue = {}
+  for _, c in ipairs(v.voters or {}) do
+    if v.ballots[c] == nil and not v.excluded[c] then
+      local ctrl = Vote.controller(c)
+      v.queue[ctrl] = v.queue[ctrl] or {}
+      table.insert(v.queue[ctrl], c)
+    end
+  end
+  for _, s in ipairs(S.order) do
+    if v.queue[s] then Vote.askNext(s) end
+  end
+  Vote.checkComplete()
+end
+
 -- Все проголосовали — окно для карт голосования, потом итог
 function Vote.checkComplete()
   local v = S.vote

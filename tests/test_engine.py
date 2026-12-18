@@ -1281,6 +1281,49 @@ def test_bots():
         played = sum(1 for l in full if "разыгрывает" in l or "кладёт сферу" in l)
         check(played > 25 * n // 2, f"{n} бота: сыграно карт и сфер — {played}")
 
+    print("Боты: перезагрузка стола посреди голосования и в любой момент")
+    lua = new_lua()
+    g = lua.globals()
+    lua.execute("math.randomseed(11)")
+    g.onLoad("")
+    lua.execute('for _, c in ipairs({"White", "Red", "Yellow", "Green", "Blue", "Purple"}) do Player[c].seated = false end')
+    for c, cl, ar in (("White", "general", "ambitious"), ("Red", "patrician", "schemer"),
+                      ("Yellow", "official", "opportunist"), ("Green", "bishop", "legalist")):
+        lua.execute(f'Bots.add("{c}", "{cl}", "{ar}")')
+    lua.execute('S.bots_max_round = 40; S.bots_quiet = true; S.bot_speed = 1')
+    lua.execute('vvStartBtn(makePlayer("White", true))')
+    reloads, votes, stuck = 0, 0, []
+    steps = 0
+    while steps < 200000 and g.S.round <= 40:
+        lua.execute("""_n = 0
+          while #_timers > 0 and _n < 37 do
+            _n = _n + 1; local f = table.remove(_timers, 1); f()
+            if Vote.active() and S.vote and not S.vote._seen then S.vote._seen = true; break end
+          end""")
+        steps += 37
+        if lua.eval("#_timers") == 0:
+            if g.S.round > 40:
+                break
+            stuck.append(f"круг {g.S.round}, ход {g.S.current}")
+            break
+        in_vote = bool(lua.eval("Vote.active() and true or false"))
+        if (in_vote and votes < 15) or (votes > 0 and steps % (37 * 6) == 0):
+            # как «Перемотка назад» в TTS: таймеры и окна пропадают, состояние остаётся
+            saved = g.onSave()
+            round_before = g.S.round
+            lua = new_lua()
+            g = lua.globals()
+            lua.execute(f"math.randomseed({100 + reloads})")
+            lua.execute('for _, c in ipairs({"White", "Red", "Yellow", "Green", "Blue", "Purple"}) do Player[c].seated = false end')
+            g.onLoad(saved)
+            reloads += 1
+            votes += 1 if in_vote else 0
+            check_round = g.S.round == round_before
+            if not check_round:
+                stuck.append("круг изменился при загрузке")
+    check(not stuck and g.S.round > 40, f"после {reloads} перезагрузок (из них {votes} посреди голосования) партия дошла до круга {g.S.round} {stuck}")
+    check(votes > 0, "перезагрузка посреди голосования была проверена")
+
 
 def main():
     lua = new_lua()
