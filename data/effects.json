@@ -134,7 +134,7 @@
   "kancelyariya": {"automation": "manual", "manual_note": "Законы — этап 5."},
   "blagoslovenie": {"automation": "manual", "manual_note": "Кодекс — этап 5."},
   "delatel-koroley": {"automation": "manual", "manual_note": "Заговор и война — этапы 5–6."},
-  "usluga": {"automation": "manual", "unremovable": true, "manual_note": "Требование и его выполнение — следят игроки; потери Победителя — этап 5."},
+  "usluga": {"automation": "manual", "unremovable": true, "manual_note": "Требование и его выполнение — следят игроки; потери Победителя — этап 5. Выполнена — Аристократ забирает её обратно в свою зону классовых карт."},
   "kraynyaya-mera": {"automation": "manual", "manual_note": "Достаньте нужную карту из коробки модуля или из коробки стола вручную; сама «Крайняя мера» уходит в коробку."},
   "kuluarnyy-sgovor": {"automation": "manual", "manual_note": "Заговор и голосование — этап 5."},
   "yad-v-kubke": {"automation": "manual", "manual_note": "Заговор и трон — этап 5."},
