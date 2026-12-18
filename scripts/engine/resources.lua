@@ -88,6 +88,7 @@ function Res.changed(color, rid)
   if UIx and UIx.refreshPlayer then UIx.refreshPlayer(color) end
   if UIx and UIx.refreshSummary then UIx.refreshSummary() end
   if Board and Board.refreshSeat then Board.refreshSeat(color) end
+  if rid and Throne and Throne.checkZero then Throne.checkZero(color) end
 end
 
 -- Сколько не хватает до трона (ТЗ 2.6): порог из rules.json

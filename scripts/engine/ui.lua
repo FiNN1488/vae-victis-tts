@@ -111,12 +111,13 @@ end
 
 local function hostPanel()
   return string.format([[
-<Panel id="vvHost" rectAlignment="MiddleRight" offsetXY="-12 80" width="210" height="310"
+<Panel id="vvHost" rectAlignment="MiddleRight" offsetXY="-12 80" width="210" height="350"
        color="rgba(0.10,0.08,0.06,0.85)">
   <VerticalLayout padding="6 6 6 6" spacing="4">
     <Button id="vvStart" onClick="vvStartBtn" fontSize="15">Начать партию</Button>
     <Button id="vvZero" onClick="vvZeroBtn" fontSize="14" tooltip="Правило игры (ТЗ 2.1): в начале хода −1 Влияния за каждую Склонность на нуле. Выключить можно до начала партии — если стол играет по закону, который её отменил.">%s</Button>
     <Button id="vvChanger" onClick="vvChangerBtn" fontSize="14" tooltip="Убрать Менялу может только закон Победителя (ТЗ 2.5.2): нет обмена карт и платного добора.">%s</Button>
+    <Button id="vvThroneHost" onClick="vvThroneHostBtn" fontSize="14" tooltip="Ручная правка трона: посадить игрока или снять Победителя (итог войны, пока она ведётся вручную, и исправление ошибок).">Трон вручную</Button>
     <Button id="vvSkip" onClick="vvSkipBtn" fontSize="14" tooltip="Если игрок отошёл: закончить ход за него">Передать ход</Button>
     <Button id="vvSeat" onClick="vvSeatBtn" fontSize="14" tooltip="Пересесть на свободное место — удобно проверять игру за нескольких игроков">Пересесть</Button>
     <Button id="vvEnd" onClick="vvEndBtn" fontSize="15">Конец партии</Button>
@@ -141,7 +142,9 @@ end
 ---------------------------------------------------------------------------
 function UIx.turnText()
   if not (S.started and not S.ended and S.current) then return "" end
-  return string.format("Круг %d · Ходит: %s", Util.int(S.round), Log.who(S.current))
+  local t = string.format("Круг %d · Ходит: %s", Util.int(S.round), Log.who(S.current))
+  if S.winner then t = t .. " · Трон: " .. Seats.name(S.winner) end
+  return t
 end
 
 local function turnActive()
@@ -150,16 +153,18 @@ end
 
 local function turnPanel()
   return string.format([[
-<Panel id="vvTurn" active="%s" rectAlignment="UpperCenter" offsetXY="0 -90" width="520" height="84"
+<Panel id="vvTurn" active="%s" rectAlignment="UpperCenter" offsetXY="0 -90" width="720" height="84"
        color="rgba(0.10,0.08,0.06,0.88)" outline="#d4af37" outlineSize="1 1">
   <VerticalLayout padding="8 8 6 6" spacing="4">
     <Text id="vvTurnText" fontSize="18" fontStyle="Bold" color="#d4af37">%s</Text>
     <HorizontalLayout spacing="6" preferredHeight="34">
       <Button id="vvEndTurn" onClick="vvEndTurnBtn" visibility="%s" fontSize="16">Ход окончен</Button>
       <Button id="vvBuy" onClick="vvBuyBtn" visibility="%s" fontSize="14" tooltip="Добор сверх бесплатной карты. Сдать карту Меняле — перетащите её на «Менялу»; продать — в «Коробку».">%s</Button>
+      <Button id="vvClaim" onClick="vvClaimBtn" visibility="%s" fontSize="14" tooltip="Претензия на трон: 30 и больше ресурса своего класса (ТЗ 2.6). Сядете в начале следующего своего хода.">Претензия на трон</Button>
+      <Button id="vvCodex" onClick="vvCodexBtn" fontSize="14" tooltip="Законы Кодекса по порядку; Победитель здесь выносит закон на голосование и отменяет законы.">Кодекс</Button>
     </HorizontalLayout>
   </VerticalLayout>
-</Panel>]], tostring(turnActive()), esc(UIx.turnText()), S.current or "Black", S.current or "Black", esc(UIx.buyLabel()))
+</Panel>]], tostring(turnActive()), esc(UIx.turnText()), S.current or "Black", S.current or "Black", esc(UIx.buyLabel()), S.current or "Black")
 end
 
 -- Надпись кнопки платного добора у Менялы (ТЗ 2.5.2)
@@ -176,6 +181,7 @@ function UIx.refreshTurn()
   if S.current then
     UI.setAttribute("vvEndTurn", "visibility", S.current)
     UI.setAttribute("vvBuy", "visibility", S.current)
+    UI.setAttribute("vvClaim", "visibility", S.current)
   end
   UIx.setButtonText("vvBuy", UIx.buyLabel())
 end
@@ -186,6 +192,11 @@ end
 ---------------------------------------------------------------------------
 UIx.DLG_MAX = 10
 local dialogs = {}   -- [цвет] = callback (окна не переживают перезагрузку)
+-- Окна не теряются: если игроку задают новый вопрос, пока открыт старый
+-- (например, он платит за «Лобби», не успев проголосовать), старый ждёт
+-- в стопке и возвращается, когда новый закрыт.
+local shown = {}     -- [цвет] = {show = функция показа, valid = ещё нужен ли ответ}
+local waiting = {}   -- [цвет] = стопка таких окон
 
 local function dialogPanel(color)
   local btns = {}
@@ -198,13 +209,24 @@ local function dialogPanel(color)
        width="580" height="200" color="rgba(0.10,0.08,0.06,0.95)" outline="#d4af37" outlineSize="2 2">
   <VerticalLayout padding="12 12 10 10" spacing="6" childForceExpandHeight="false">
     <Text id="dlgt_%s" fontSize="17" color="#d4af37" preferredHeight="48"> </Text>
+    <InputField id="dlgin_%s" onEndEdit="vvDlgText" active="false" lineType="MultiLineNewline"
+                fontSize="15" preferredHeight="90" characterLimit="400"
+                placeholder="Текст закона…"></InputField>
     %s
   </VerticalLayout>
-</Panel>]], color, color, color, table.concat(btns, "\n    "))
+</Panel>]], color, color, color, color, table.concat(btns, "\n    "))
 end
 
-function UIx.ask(color, title, options, callback)
+-- reshow — как показать окно снова (по умолчанию — тем же вызовом);
+-- valid() — нужен ли ещё ответ (голос в законченном голосовании — уже нет)
+function UIx.ask(color, title, options, callback, reshow, valid)
+  if dialogs[color] and shown[color] then
+    waiting[color] = waiting[color] or {}
+    table.insert(waiting[color], shown[color])
+  end
   dialogs[color] = callback
+  shown[color] = {show = reshow or function() UIx.ask(color, title, options, callback, nil, valid) end, valid = valid}
+  UI.setAttribute("dlgin_" .. color, "active", "false")
   UI.setValue("dlgt_" .. color, title)
   for i = 1, UIx.DLG_MAX do
     local id = "dlg_" .. color .. "_" .. i
@@ -215,20 +237,82 @@ function UIx.ask(color, title, options, callback)
   UI.setAttribute("dlg_" .. color, "active", "true")
 end
 
-function UIx.closeDialog(color)
+-- Окно с полем для текста (текст закона). Ответ — cb(текст) или cb(nil) при отмене.
+-- Текст приходит из поля событием onEndEdit (vvDlgText) и хранится до нажатия «Готово».
+local typed = {}   -- [цвет] = текст из поля ввода
+
+function UIx.typed(color, value)
+  typed[color] = value
+end
+
+function UIx.askText(color, title, callback, initial)
+  typed[color] = initial or ""
+  UIx.ask(color, title, {"Готово", "Отмена"}, function(i)
+    local t = (typed[color] or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if i == 1 and t == "" then
+      Seats.tell(Player[color], "Сначала впишите текст в поле, потом нажмите «Готово».")
+      return UIx.askText(color, title, callback, initial)
+    end
+    callback(i == 1 and t or nil)
+  end, function() UIx.askText(color, title, callback, typed[color]) end)
+  UI.setValue("dlgin_" .. color, initial or "")
+  UI.setAttribute("dlgin_" .. color, "text", initial or "")
+  UI.setAttribute("dlgin_" .. color, "active", "true")
+  UI.setAttribute("dlg_" .. color, "height", "260")
+end
+
+-- Открыто ли у игрока окно вопроса
+function UIx.hasDialog(color)
+  return dialogs[color] ~= nil
+end
+
+local function hide(color)
   dialogs[color] = nil
+  shown[color] = nil
   UI.setAttribute("dlg_" .. color, "active", "false")
+end
+
+-- Вернуть отложенное окно, если сейчас ничего не открыто
+local function restore(color)
+  if dialogs[color] then return end
+  local st = waiting[color] or {}
+  while #st > 0 do
+    local w = table.remove(st)
+    if not w.valid or w.valid() then return w.show() end
+  end
+end
+
+-- Убрать окна, ответ на которые больше не нужен (закончилось голосование)
+function UIx.prune(color)
+  local cur = shown[color]
+  if cur and cur.valid and not cur.valid() then
+    hide(color)
+    restore(color)
+  end
+end
+
+-- Новый ход: отложенные окна прошлых ходов больше не ждут
+function UIx.dropWaiting()
+  waiting = {}
+end
+
+function UIx.closeDialog(color)
+  hide(color)
+  restore(color)
+end
+
+-- Закрыть все окна игрока, в том числе отложенные
+function UIx.clearDialogs(color)
+  waiting[color] = nil
+  hide(color)
 end
 
 function UIx.answer(player, color, i)
   if player.color ~= color then return end
   local cb = dialogs[color]
-  if not cb then
-    UIx.closeDialog(color)
-    return
-  end
-  UIx.closeDialog(color)
-  cb(i)
+  hide(color)
+  if cb then cb(i) end
+  restore(color)
 end
 
 function UIx.xml()

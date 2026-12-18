@@ -96,9 +96,13 @@ function Turn.begin(color)
   S.turn = Util.int(S.turn) + 1
   S.current = color
   Play.newTurn(color)
+  UIx.dropWaiting()
   Log.add("Начало хода: " .. Log.who(color) .. ".")
   -- Внутри фазы дохода жетоны Покровителей не двигаются (FiNN 10.12.2026):
   -- проверка один раз — после сфер и постоянных карт
+  -- тайный указ раскрывается и закон из «Канцелярии» вступает в силу — раньше
+  -- постоянных карт (FiNN 10.12.2026)
+  Codex.turnStart(color)
   S.patrons_frozen = true
   Turn.income(color)
   UIx.refreshTurn()
@@ -106,7 +110,10 @@ function Turn.begin(color)
   Fx.turnStart(color, function()
     if S.current ~= color then return end
     Turn.afterIncome(color)
-    Piles.draw(color)
+    -- посадка претендента на трон (или отзыв претензии), потом добор
+    Throne.turnStart(color, function()
+      if S.current == color then Piles.draw(color) end
+    end)
   end)
   broadcastToAll("Ходит " .. Seats.name(color) .. ".", {0.83, 0.69, 0.22})
 end
@@ -143,6 +150,10 @@ function Turn.finish(player, force)
     end
     if Play.busy(color) then
       Seats.tell(player, "Сначала закончите розыгрыш карты (окно оплаты).")
+      return
+    end
+    if Vote.active() then
+      Seats.tell(player, "Идёт голосование — дождитесь итога.")
       return
     end
     local n, lim = Turn.handCount(color), Util.int(Data.rules.hand_limit)

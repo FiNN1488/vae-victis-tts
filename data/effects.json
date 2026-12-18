@@ -34,7 +34,7 @@
       {"op": "change", "who": "holder", "res": "aristocracy", "n": 1},
       {"op": "change", "who": "me", "res": "influence", "n": 1}
     ],
-    "manual_note": "5 Влияния при падении трона — этап 5."
+    "on_throne_fall": [{"op": "change", "who": "me", "res": "influence", "n": 5}]
   },
   "sluhi-pri-dvore": {
     "automation": "auto", "place": "target",
@@ -46,14 +46,14 @@
   },
   "obvineniya-v-korrupcii": {"automation": "auto", "on_play": [{"op": "choose_player", "prompt": "Кого обвинить в коррупции?"}, {"op": "choose_option", "prompt": "Что теряет цель?", "options": [{"label": "−3 Склонности народа", "do": [{"op": "change", "who": "target", "res": "people", "n": -3}]}, {"label": "−3 Влияния", "do": [{"op": "change", "who": "target", "res": "influence", "n": -3}]}]}, {"op": "change", "who": "me", "res": "wealth", "n": 3}]},
   "shantazh": {"automation": "auto", "place": "target", "on_turn_start": [{"op": "choose_resource", "as": "r", "from": "open", "prompt": "«Шантаж»: какую Склонность жертва платит вам (1)?"}, {"op": "transfer", "from": "holder", "to": "me", "res": "$r", "n": 1}], "buttons": [{"label": "Откупиться: 6", "who": "holder", "own_turn": true, "pay": [{"res": "influence", "n": 6}, {"res": "wealth", "n": 6}], "discard": true}]},
-  "verhovnyy-sud": {"automation": "manual", "manual_note": "Голосование и «Канцелярия» — этап 5."},
+  "verhovnyy-sud": {"automation": "auto", "vote_reaction": true, "precheck": ["pending_law"], "on_play": [{"op": "cancel_pending"}]},
   "sponsorstvo": {
     "automation": "auto", "place": "winner",
     "on_turn_start": [
       {"op": "transfer", "from": "me", "to": "holder", "res": "wealth", "n": 1},
       {"op": "transfer", "from": "holder", "to": "me", "res": "influence", "n": 1}
     ],
-    "manual_note": "Переход к новому Победителю — этап 5."
+    "follows_throne": true
   },
   "vykup": {
     "automation": "auto", "precheck": ["other_sphere"],
@@ -101,7 +101,7 @@
       {"op": "change", "who": "holder", "res": "people", "n": 1},
       {"op": "change", "who": "me", "res": "influence", "n": 1}
     ],
-    "manual_note": "Переход карты к игроку с большей Склонностью народа — этап 5."
+    "on_author_turn_start": [{"op": "plebiscite"}]
   },
   "pamflety": {
     "automation": "auto", "place": "target",
@@ -121,37 +121,37 @@
     "on_turn_start": [{"op": "change", "who": "holder", "res": "people", "n": -1}],
     "manual_note": "Требование озвучивают в чате; когда оно выполнено — перетащите карту в «Сброс»."
   },
-  "manifest-o-svobodah": {"automation": "manual", "manual_note": "Кодекс — этап 5."},
-  "veto": {"automation": "manual", "manual_note": "Окна ожидания «Вето» нет (решено FiNN 05.12.2026). Как именно отменять эффект — решаем на этапе 5: карты Совета приходят в колоду с первым Победителем."},
-  "sozyv-soveta": {"automation": "manual", "manual_note": "Голосование и лестница цены отмены — этап 5."},
-  "zakonoproekt": {"automation": "manual", "manual_note": "Голосование — этап 5."},
-  "chrezvychaynaya-mera": {"automation": "manual", "manual_note": "Законы — этап 5."},
-  "taynyy-ukaz": {"automation": "manual", "manual_note": "Кодекс — этап 5."},
-  "konfiskaciya": {"automation": "manual", "manual_note": "Собственность трона — этап 5."},
+  "manifest-o-svobodah": {"automation": "auto", "precheck": ["codex_not_empty"], "on_play": [{"op": "codex_remove_choose", "prompt": "Какой закон снять? Он должен быть связан с народными картами или Склонностью народа — это решает стол."}]},
+  "veto": {"automation": "manual", "manual_note": "Окна ожидания «Вето» нет (решено FiNN 05.12.2026). Эффект уже сыгранной карты откатывают руками; модуль пишет в лог."},
+  "sozyv-soveta": {"automation": "auto", "precheck": ["codex_not_empty", "no_vote_this_turn"], "on_play": [{"op": "propose_cancel"}]},
+  "zakonoproekt": {"automation": "auto", "precheck": ["no_vote_this_turn"], "on_play": [{"op": "propose_law"}]},
+  "chrezvychaynaya-mera": {"automation": "auto", "on_play": [{"op": "law_now"}]},
+  "taynyy-ukaz": {"automation": "auto", "on_play": [{"op": "law_now", "secret": true}]},
+  "konfiskaciya": {"automation": "auto", "precheck": ["other_sphere"], "on_play": [{"op": "confiscate"}]},
 
   "gvardiya": {"automation": "auto", "guard": true, "on_author_turn_start": [{"op": "upkeep", "res": "wealth", "n": 1}], "manual_note": "Генерал может забрать карту в любой момент — просто перетащите её в свою зону. Содержание: 1 Богатства в начале хода Генерала."},
-  "dolg": {"automation": "manual", "on_author_turn_start": [{"op": "change", "who": "me", "res": "influence", "n": 1}], "manual_note": "Заём (не меньше 3 Богатства) и погашение (+2) — вручную; голос должника — этап 5. +1 Влияния Патрицию в начале его хода считается сам."},
-  "kancelyariya": {"automation": "manual", "manual_note": "Законы — этап 5."},
-  "blagoslovenie": {"automation": "manual", "manual_note": "Кодекс — этап 5."},
+  "dolg": {"automation": "auto", "debt": true, "place": "target", "on_place": [{"op": "loan"}], "on_author_turn_start": [{"op": "change", "who": "me", "res": "influence", "n": 1}], "buttons": [{"label": "Погасить долг", "who": "holder", "own_turn": true, "do": [{"op": "repay"}]}], "manual_note": "Пока «Долг» лежит, голос должника подаёт Патриций, а Патриций получает 1 Влияния в начале своего хода. Погашение — кнопка на карте: сумма +2 Богатства."},
+  "kancelyariya": {"automation": "auto", "chancery": true, "place": "self", "manual_note": "Принятый закон Чиновник может положить сюда: модуль спросит. Закон вступит в силу в начале его следующего хода."},
+  "blagoslovenie": {"automation": "auto", "blesses": true, "attach": "law", "buttons": [{"label": "Переложить на другой закон", "who": "author", "own_turn": true, "do": [{"op": "rebless"}]}], "manual_note": "Благословлённый закон не снимается картами вроде «Сожжения указов». Новый эффект карты FiNN ещё придумает."},
   "delatel-koroley": {"automation": "manual", "manual_note": "Заговор и война — этапы 5–6."},
   "usluga": {"automation": "manual", "unremovable": true, "manual_note": "Требование и его выполнение — следят игроки; потери Победителя — этап 5. Выполнена — Аристократ забирает её обратно в свою зону классовых карт."},
   "kraynyaya-mera": {"automation": "manual", "manual_note": "Достаньте нужную карту из коробки модуля или из коробки стола вручную; сама «Крайняя мера» уходит в коробку."},
-  "kuluarnyy-sgovor": {"automation": "manual", "manual_note": "Заговор и голосование — этап 5."},
-  "yad-v-kubke": {"automation": "manual", "manual_note": "Заговор и трон — этап 5."},
+  "kuluarnyy-sgovor": {"automation": "manual", "plot_trigger": "vote_passed", "manual_note": "После голосования модуль сам спросит, раскрыть ли заговор (если закон принят, а кто-то голосовал против). Потом верните карту в зону классовых карт."},
+  "yad-v-kubke": {"automation": "manual", "plot_trigger": "claim", "claim_penalty": 5, "manual_note": "Когда кто-то объявит претензию, модуль сам спросит, раскрыть ли заговор. Потом верните карту в зону классовых карт."},
 
   "generalnoe-srazhenie": {"automation": "manual", "manual_note": "Гражданская война — этап 6."},
   "perebezhchik": {"automation": "manual", "manual_note": "Гражданская война — этап 6."},
   "voennye-postavki": {"automation": "manual", "manual_note": "Гражданская война — этап 6."},
   "svyaschennaya-voyna": {"automation": "manual", "manual_note": "Гражданская война — этап 6."},
   "kto-ne-s-nami-tot-protiv-nas": {"automation": "manual", "manual_note": "Гражданская война — этап 6."},
-  "soldaty-u-dverey": {"automation": "manual", "manual_note": "Голосование — этап 5."},
-  "lobbi": {"automation": "manual", "manual_note": "Голосование — этап 5."},
-  "s-amvona": {"automation": "manual", "manual_note": "Голосование — этап 5."},
-  "referendum": {"automation": "manual", "manual_note": "Голосование — этап 5."},
-  "sozhzhenie-ukazov": {"automation": "manual", "manual_note": "Кодекс — этап 5."},
-  "precedent": {"automation": "manual", "manual_note": "Кодекс — этап 5."},
-  "privilegiya": {"automation": "manual", "manual_note": "Кодекс — этап 5."},
-  "greh-gordyni": {"automation": "manual", "manual_note": "Кодекс — этап 5."},
+  "soldaty-u-dverey": {"automation": "auto", "precheck": ["vote_active"], "on_play": [{"op": "vote_exclude"}]},
+  "lobbi": {"automation": "auto", "precheck": ["vote_voter"], "on_play": [{"op": "vote_double"}]},
+  "s-amvona": {"automation": "auto", "precheck": ["vote_active"], "on_play": [{"op": "vote_pulpit"}]},
+  "referendum": {"automation": "auto", "precheck": ["vote_active"], "on_play": [{"op": "vote_referendum"}]},
+  "sozhzhenie-ukazov": {"automation": "auto", "precheck": ["codex_not_empty"], "on_play": [{"op": "codex_burn_top"}, {"op": "change", "who": "me", "res": "people", "n": -2}]},
+  "precedent": {"automation": "auto", "precheck": ["codex_not_empty"], "on_play": [{"op": "codex_move"}]},
+  "privilegiya": {"automation": "manual", "attach": "law", "manual_note": "Выбранный закон на вас не действует — следит стол. Закон ушёл из Кодекса — карта в сброс сама."},
+  "greh-gordyni": {"automation": "auto", "precheck": ["winner"], "on_play": [{"op": "change", "who": "winner", "res": "church", "n": {"neg": {"count": "codex"}}}]},
 
   "reviziya": {
     "automation": "auto", "place": "target",

@@ -158,7 +158,11 @@ end
 
 function Play.start(color, obj)
   local c = cardOf(obj)
-  if not c or c.category == "law" then return end
+  if not c then return end
+  if c.category == "law" then
+    if Piles.inCenter("discard", obj.getPosition()) then return end
+    return Codex.playFromPast(color, obj, back)
+  end
   local name = "«" .. c.name .. "»"
 
   if Piles.inCenter("discard", obj.getPosition()) then
@@ -171,7 +175,9 @@ function Play.start(color, obj)
     back(obj, color, "Сначала закончите розыгрыш предыдущей карты.")
     return
   end
-  if S.current ~= color and not c.out_of_turn then
+  -- «Верховный суд» и т.п.: во время голосования — и в чужой ход
+  local voteReaction = c.vote_reaction and Vote.active()
+  if S.current ~= color and not c.out_of_turn and not voteReaction then
     back(obj, color, "Сейчас ход другого игрока. Вне очереди можно играть только карты с пометкой «Вне очереди».")
     return
   end

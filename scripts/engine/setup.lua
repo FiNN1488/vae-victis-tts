@@ -113,6 +113,21 @@ function Setup.classZone(color)
   }, function(o) o.interactable = false end)
 end
 
+-- Портрет и классовые карты класса classId на месте color (старт и смерть
+-- персонажа). Классовые карты — каждая отдельно, веером (видны названия), под
+-- скрытой зоной: что лежит у игрока, видит только он (заговоры — тайна).
+function Setup.spawnClassSet(color, classId)
+  local rot = Board.cardRot(color)
+  Cards.spawn(Cards.cardData(Cards.portraitId(classId), Board.seatZonePos(color, "portrait"), rot, false))
+  local classIds = Data.classCardIds(classId)
+  for i, id in ipairs(classIds) do
+    local zc = Board.seatZone(color, "class")
+    local dz = 0.7 * ((#classIds - 1) / 2 - (i - 1))
+    local pos = Board.seatToWorld(color, zc.x, zc.z + dz, 1 + 0.2 * i)
+    Cards.spawn(Cards.cardData(id, pos, rot, false))
+  end
+end
+
 -- Раскладка карт на старте
 function Setup.spawnTable()
   local starters = {}
@@ -120,18 +135,8 @@ function Setup.spawnTable()
     local p = S.players[color]
     local rot = Board.cardRot(color)
 
-    Cards.spawn(Cards.cardData(Cards.portraitId(p.class), Board.seatZonePos(color, "portrait"), rot, false))
-
-    -- Классовые карты — каждая отдельно, веером (видны названия), под скрытой
-    -- зоной: что лежит у игрока, видит только он (заговоры Аристократа — тайна)
-    local classIds = Data.classCardIds(p.class)
-    for i, id in ipairs(classIds) do
-      local zc = Board.seatZone(color, "class")
-      local dz = 0.7 * ((#classIds - 1) / 2 - (i - 1))
-      local pos = Board.seatToWorld(color, zc.x, zc.z + dz, 1 + 0.2 * i)
-      Cards.spawn(Cards.cardData(id, pos, rot, false))
-    end
-    if #classIds > 0 then Setup.classZone(color) end
+    Setup.spawnClassSet(color, p.class)
+    if #Data.classCardIds(p.class) > 0 then Setup.classZone(color) end
 
     local sphere = Data.starterSphereId(p.class)
     if sphere then

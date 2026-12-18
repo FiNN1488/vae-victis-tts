@@ -79,7 +79,8 @@ function Log.footer()
       table.insert(lines, "— " .. Log.who(color) .. ": " .. table.concat(vals, ", ") .. ".")
     end
   end
-  table.insert(lines, "Кодекс: законов пока нет (Кодекс появится на этапе 5).")
+  table.insert(lines, "")
+  table.insert(lines, Codex.text())
   return lines
 end
 
