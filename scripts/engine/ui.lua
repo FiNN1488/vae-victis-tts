@@ -192,6 +192,11 @@ end
 ---------------------------------------------------------------------------
 UIx.DLG_MAX = 10
 local dialogs = {}   -- [цвет] = callback (окна не переживают перезагрузку)
+-- Окна не теряются: если игроку задают новый вопрос, пока открыт старый
+-- (например, он платит за «Лобби», не успев проголосовать), старый ждёт
+-- в стопке и возвращается, когда новый закрыт.
+local shown = {}     -- [цвет] = {show = функция показа, valid = ещё нужен ли ответ}
+local waiting = {}   -- [цвет] = стопка таких окон
 
 local function dialogPanel(color)
   local btns = {}
@@ -212,8 +217,15 @@ local function dialogPanel(color)
 </Panel>]], color, color, color, color, table.concat(btns, "\n    "))
 end
 
-function UIx.ask(color, title, options, callback)
+-- reshow — как показать окно снова (по умолчанию — тем же вызовом);
+-- valid() — нужен ли ещё ответ (голос в законченном голосовании — уже нет)
+function UIx.ask(color, title, options, callback, reshow, valid)
+  if dialogs[color] and shown[color] then
+    waiting[color] = waiting[color] or {}
+    table.insert(waiting[color], shown[color])
+  end
   dialogs[color] = callback
+  shown[color] = {show = reshow or function() UIx.ask(color, title, options, callback, nil, valid) end, valid = valid}
   UI.setAttribute("dlgin_" .. color, "active", "false")
   UI.setValue("dlgt_" .. color, title)
   for i = 1, UIx.DLG_MAX do
@@ -242,7 +254,7 @@ function UIx.askText(color, title, callback, initial)
       return UIx.askText(color, title, callback, initial)
     end
     callback(i == 1 and t or nil)
-  end)
+  end, function() UIx.askText(color, title, callback, typed[color]) end)
   UI.setValue("dlgin_" .. color, initial or "")
   UI.setAttribute("dlgin_" .. color, "text", initial or "")
   UI.setAttribute("dlgin_" .. color, "active", "true")
@@ -254,20 +266,53 @@ function UIx.hasDialog(color)
   return dialogs[color] ~= nil
 end
 
-function UIx.closeDialog(color)
+local function hide(color)
   dialogs[color] = nil
+  shown[color] = nil
   UI.setAttribute("dlg_" .. color, "active", "false")
+end
+
+-- Вернуть отложенное окно, если сейчас ничего не открыто
+local function restore(color)
+  if dialogs[color] then return end
+  local st = waiting[color] or {}
+  while #st > 0 do
+    local w = table.remove(st)
+    if not w.valid or w.valid() then return w.show() end
+  end
+end
+
+-- Убрать окна, ответ на которые больше не нужен (закончилось голосование)
+function UIx.prune(color)
+  local cur = shown[color]
+  if cur and cur.valid and not cur.valid() then
+    hide(color)
+    restore(color)
+  end
+end
+
+-- Новый ход: отложенные окна прошлых ходов больше не ждут
+function UIx.dropWaiting()
+  waiting = {}
+end
+
+function UIx.closeDialog(color)
+  hide(color)
+  restore(color)
+end
+
+-- Закрыть все окна игрока, в том числе отложенные
+function UIx.clearDialogs(color)
+  waiting[color] = nil
+  hide(color)
 end
 
 function UIx.answer(player, color, i)
   if player.color ~= color then return end
   local cb = dialogs[color]
-  if not cb then
-    UIx.closeDialog(color)
-    return
-  end
-  UIx.closeDialog(color)
-  cb(i)
+  hide(color)
+  if cb then cb(i) end
+  restore(color)
 end
 
 function UIx.xml()

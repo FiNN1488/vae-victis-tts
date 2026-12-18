@@ -46,7 +46,7 @@
   },
   "obvineniya-v-korrupcii": {"automation": "auto", "on_play": [{"op": "choose_player", "prompt": "Кого обвинить в коррупции?"}, {"op": "choose_option", "prompt": "Что теряет цель?", "options": [{"label": "−3 Склонности народа", "do": [{"op": "change", "who": "target", "res": "people", "n": -3}]}, {"label": "−3 Влияния", "do": [{"op": "change", "who": "target", "res": "influence", "n": -3}]}]}, {"op": "change", "who": "me", "res": "wealth", "n": 3}]},
   "shantazh": {"automation": "auto", "place": "target", "on_turn_start": [{"op": "choose_resource", "as": "r", "from": "open", "prompt": "«Шантаж»: какую Склонность жертва платит вам (1)?"}, {"op": "transfer", "from": "holder", "to": "me", "res": "$r", "n": 1}], "buttons": [{"label": "Откупиться: 6", "who": "holder", "own_turn": true, "pay": [{"res": "influence", "n": 6}, {"res": "wealth", "n": 6}], "discard": true}]},
-  "verhovnyy-sud": {"automation": "auto", "precheck": ["pending_law"], "on_play": [{"op": "cancel_pending"}]},
+  "verhovnyy-sud": {"automation": "auto", "vote_reaction": true, "precheck": ["pending_law"], "on_play": [{"op": "cancel_pending"}]},
   "sponsorstvo": {
     "automation": "auto", "place": "winner",
     "on_turn_start": [

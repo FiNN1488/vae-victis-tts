@@ -96,6 +96,7 @@ function Turn.begin(color)
   S.turn = Util.int(S.turn) + 1
   S.current = color
   Play.newTurn(color)
+  UIx.dropWaiting()
   Log.add("Начало хода: " .. Log.who(color) .. ".")
   -- Внутри фазы дохода жетоны Покровителей не двигаются (FiNN 10.12.2026):
   -- проверка один раз — после сфер и постоянных карт

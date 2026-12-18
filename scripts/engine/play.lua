@@ -175,7 +175,9 @@ function Play.start(color, obj)
     back(obj, color, "Сначала закончите розыгрыш предыдущей карты.")
     return
   end
-  if S.current ~= color and not c.out_of_turn then
+  -- «Верховный суд» и т.п.: во время голосования — и в чужой ход
+  local voteReaction = c.vote_reaction and Vote.active()
+  if S.current ~= color and not c.out_of_turn and not voteReaction then
     back(obj, color, "Сейчас ход другого игрока. Вне очереди можно играть только карты с пометкой «Вне очереди».")
     return
   end

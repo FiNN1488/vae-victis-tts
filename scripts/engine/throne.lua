@@ -496,14 +496,17 @@ function Throne.death(color, classId, why)
 
   -- рука — в сброс, новая рука
   for _, o in ipairs(Fx.hand(color)) do Piles.discard(o) end
-  -- ресурсы — к стартовым
+  -- ресурсы — к стартовым (жетоны Покровителей — один раз после всего)
+  p.class = classId
+  local frozen = S.patrons_frozen
+  S.patrons_frozen = true
   local R = Data.rules
   for _, r in ipairs(Data.resources) do
     local target = Util.int(R.start_each) + (r.id == newCl.resource and Util.int(R.start_class_bonus) or 0)
     local cur = Res.get(color, r.id)
     if cur ~= target then Res.change(color, r.id, target - cur, "смерть персонажа") end
   end
-  p.class = classId
+  S.patrons_frozen = frozen
   Setup.spawnClassSet(color, classId)
   settleSpheres(color, newCl.resource)
   local deck = Piles.pile("deck")

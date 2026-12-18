@@ -182,7 +182,7 @@ function Vote.askNext(ctrl)
       who ~= ctrl and (" (голос подаёт " .. Seats.name(ctrl) .. " по «Долгу»)") or ""))
     Vote.askNext(ctrl)
     Vote.checkComplete()
-  end)
+  end, nil, function() return S.vote == v and not v.closed and v.ballots[who] == nil and not v.excluded[who] end)
 end
 
 -- Все проголосовали — окно для карт голосования, потом итог
@@ -207,6 +207,7 @@ end
 local function finish(v, accepted)
   v.closed = true
   S.vote = nil
+  for _, c in ipairs(S.order) do UIx.prune(c) end
   Throne.precedent("vote")
   local cb = v.done_cb_id and callbacks[v.done_cb_id]
   if v.done_cb_id then callbacks[v.done_cb_id] = nil end
