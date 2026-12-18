@@ -31,6 +31,7 @@ function onLoad(saved)
     Codex.layout()
     Throne.refreshMarker()
     War.resume()
+    Vote.resume()
     Bots.resume()
   end
 end

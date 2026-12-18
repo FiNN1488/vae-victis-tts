@@ -81,7 +81,22 @@ local function fake(color)
 end
 Bots.fake = fake
 
-local function delay() return Util.int(S.bot_speed or 0) > 0 and 0.25 or 0.9 end
+-- Скорость ботов (FiNN 18.12: «так быстро всё разыгрывают, что не успеваю»).
+-- S.bot_speed: 0 — медленно (по умолчанию), 2 — обычно, 1 — быстро.
+Bots.SPEEDS = {
+  {id = 0, name = "медленно", answer = 1.6, action = 3.0, start = 2.5, finish = 2.0},
+  {id = 2, name = "обычно",   answer = 0.9, action = 1.5, start = 1.2, finish = 0.8},
+  {id = 1, name = "быстро",   answer = 0.25, action = 0.4, start = 0.5, finish = 0.2},
+}
+local function pace(kind)
+  local id = Util.int(S.bot_speed)
+  for _, sp in ipairs(Bots.SPEEDS) do
+    if sp.id == id then return sp[kind] end
+  end
+  return Bots.SPEEDS[1][kind]
+end
+Bots.pace = pace
+local function delay() return pace("answer") end
 
 local function think(color, text)
   if Log.private then Log.private("[бот] " .. Seats.name(color) .. ": " .. text) end
@@ -565,7 +580,7 @@ function Bots.onTurn(color)
   if S.bots_max_round and Util.int(S.round) > Util.int(S.bots_max_round) then return end
   local key = Util.int(S.round) .. ":" .. Util.int(S.turn)
   turnState[color] = {key = key, phase = 1, plays = 0, n = 0, used = {}}
-  Wait.time(function() Bots.step(color, key) end, delay() + 0.6)
+  Wait.time(function() Bots.step(color, key) end, pace("start"))
 end
 
 local function againLater(color, key, t)
@@ -584,9 +599,14 @@ function Bots.step(color, key)
     think(color, "слишком долго жду — передаю ход.")
     st.phase = 7
   end
-  if S.bots_paused or not idle(color) then
-    return againLater(color, key, S.bots_paused and 1.0 or 0.6)
+  if S.bots_paused then return againLater(color, key, 1.0) end
+  if not idle(color) then
+    st.stall = Util.int(st.stall) + 1
+    -- ~каждые 12 с ожидания: проверить, не потерялось ли что-то (окно, голосование)
+    if st.stall % 20 == 0 then Bots.unstick(false, st.stall) end
+    return againLater(color, key, 0.6)
   end
+  st.stall = 0
   local acted = false
   if st.phase == 1 then acted = Bots.housekeeping(color, st)
   elseif st.phase == 2 then acted = Bots.throneStep(color, st)
@@ -594,6 +614,10 @@ function Bots.step(color, key)
   elseif st.phase == 4 then acted = Bots.winnerStep(color, st)
   elseif st.phase == 5 then acted = Bots.changerStep(color, st)
   elseif st.phase == 6 then acted = Bots.limitStep(color, st)
+  elseif st.phase == 7 and not st.paused_end then
+    -- небольшая пауза перед передачей хода, чтобы люди успели прочитать
+    st.paused_end = true
+    return againLater(color, key, pace("finish"))
   else
     turnState[color] = nil
     Turn.finish(fake(color), false)
@@ -606,7 +630,7 @@ function Bots.step(color, key)
     return
   end
   if not acted then st.phase = st.phase + 1 end
-  againLater(color, key, acted and delay() + 0.3 or 0.1)
+  againLater(color, key, acted and pace("action") or 0.1)
 end
 
 -- 1. Кнопки на картах, заговоры, долги
@@ -1139,8 +1163,11 @@ function Bots.text(me, title)
 end
 
 -- Окно открылось у бота: ответить с задержкой
+local lastAsk = {}   -- [цвет] = {title, options, id}: переспросить, если ответ потерялся
+
 function Bots.onAsk(color, title, options, id)
   if not Bots.is(color) then return end
+  lastAsk[color] = {title = title, options = options, id = id}
   local op = Bots.op
   if op then lastOp[color] = op
   elseif has(title, "(стр.") or has(title, "Выбрано:") or starts(options[1] or "", "Готово (выбрано") then
@@ -1297,8 +1324,14 @@ function Bots.menu(player)
     end
     table.insert(opts, S.bots_paused and "Боты: продолжить" or "Боты: пауза")
     table.insert(acts, {"pause"})
-    table.insert(opts, Util.int(S.bot_speed) > 0 and "Скорость ботов: обычная" or "Скорость ботов: быстрая")
-    table.insert(acts, {"speed"})
+    for _, sp in ipairs(Bots.SPEEDS) do
+      if sp.id ~= Util.int(S.bot_speed) then
+        table.insert(opts, "Скорость ботов: " .. sp.name)
+        table.insert(acts, {"speed", sp.id})
+      end
+    end
+    table.insert(opts, "Разбудить зависших ботов")
+    table.insert(acts, {"kick"})
     table.insert(opts, S.bots_quiet and "Реплики ботов в чате: включить" or "Реплики ботов в чате: выключить")
     table.insert(acts, {"quiet"})
   end
@@ -1343,15 +1376,91 @@ function Bots.menu(player)
       Log.add(S.bots_paused and "Боты на паузе." or "Боты продолжают.")
       return
     end
-    if a[1] == "speed" then S.bot_speed = Util.int(S.bot_speed) > 0 and 0 or 1 return end
+    if a[1] == "speed" then
+      S.bot_speed = a[2]
+      for _, sp in ipairs(Bots.SPEEDS) do
+        if sp.id == a[2] then Log.add("Скорость ботов: " .. sp.name .. ".") end
+      end
+      return
+    end
+    if a[1] == "kick" then
+      Log.add("Хозяин стола будит ботов.")
+      Bots.unstick(true)
+      Bots.resume(true)
+      return
+    end
     if a[1] == "quiet" then S.bots_quiet = not S.bots_quiet return end
   end)
 end
 
--- После загрузки стола или передачи места боту: подхватить ход
-function Bots.resume()
+-- После загрузки стола или передачи места боту: подхватить ход.
+-- force — начать ход бота заново, даже если он вроде бы идёт («Разбудить»).
+function Bots.resume(force)
   if not (S.started and not S.ended and S.current) then return end
-  if Bots.is(S.current) and not turnState[S.current] then
+  if Bots.is(S.current) and (force or not turnState[S.current]) then
+    turnState[S.current] = nil
     Wait.time(function() Bots.onTurn(S.current) end, 2)
+  end
+end
+
+-- Сторож: что-то ждёт ответа, которого уже не будет (окна пропадают при
+-- загрузке и «Перемотке назад» TTS). Чиним то, что можно починить, не трогая людей.
+-- force — хозяин стола нажал «Разбудить»: и незаконченный розыгрыш бота отменить.
+function Bots.unstick(force, stall)
+  stall = Util.int(stall)
+  -- бот ждёт своего окна, а ответ не запланирован — переспросить
+  for c, _ in pairs(S.bots or {}) do
+    local la = lastAsk[c]
+    if UIx.hasDialog(c) and not Bots.waiting[c] and la and UIx.askId(c) == la.id then
+      think(c, "переспрашивает себя: окно осталось без ответа.")
+      Bots.onAsk(c, la.title, la.options, la.id)
+    end
+    if Bots.waiting[c] and not UIx.hasDialog(c) then Bots.waiting[c] = nil end
+    -- розыгрыш бота без окна: карта вернётся в руку
+    if Play.busy(c) and not UIx.hasDialog(c) and (force or stall >= 40) then
+      think(c, "незаконченный розыгрыш — карта возвращается в руку.")
+      Play.cancel(c)
+    end
+  end
+  -- голосование: все голоса поданы, а итога нет; или боту не задали вопрос
+  local v = S.vote
+  if v and not v.closed then
+    local all = true
+    for _, c in ipairs(v.voters) do
+      if v.ballots[c] == nil and not v.excluded[c] then
+        all = false
+        local ctrl = Vote.controller(c)
+        if Bots.is(ctrl) and not UIx.hasDialog(ctrl) and not Bots.waiting[ctrl] then
+          v.queue[ctrl] = v.queue[ctrl] or {}
+          if not Util.contains(v.queue[ctrl], c) then table.insert(v.queue[ctrl], c) end
+          Vote.askNext(ctrl)
+        end
+      end
+    end
+    if all then
+      if not v.closing then
+        Vote.checkComplete()
+      elseif force or stall >= 40 then
+        Log.add("Итог голосования задержался — подводим его.")
+        Vote.tally()
+      end
+    end
+  end
+  -- война: бот без окна взноса или «Дальше»
+  local w = S.war
+  if w and w.phase == "bids" then
+    for c, _ in pairs(S.bots or {}) do
+      if Util.contains(S.order, c) and not (w.bids[c] and w.bids[c].ready) and not UIx.hasDialog(c) and not Bots.waiting[c] then
+        War.askBid(c)
+      end
+    end
+    War.checkBids()
+  elseif w and w.phase == "after" then
+    for c, _ in pairs(S.bots or {}) do
+      if Util.contains(S.order, c) and not w.acked[c] and not UIx.hasDialog(c) and not Bots.waiting[c] then
+        War.askAck(c)
+      end
+    end
+    War.checkAck()
   end
 end
