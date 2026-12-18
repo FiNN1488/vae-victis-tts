@@ -1,6 +1,7 @@
 -- Розыгрыш карт с руки и оплата (ТЗ 2.5, 6.4).
 -- Игрок вытаскивает карту из руки на стол — модуль считает её сыгранной:
 --   в зону «Сброс» — это просто сброс, без оплаты;
+--   на «Менялу» — обмен на ресурс, в «Коробку» — продажа (engine/changer.lua);
 --   сфера — бесплатно, ложится в зону сфер (не больше 6, седьмая — с заменой);
 --   классовая карта — бесплатно, остаётся, где положили;
 --   остальные — окно «Чем платите?» с допустимыми способами по таблице 2.5.
@@ -164,6 +165,8 @@ function Play.start(color, obj)
     Log.add(Log.who(color) .. " сбрасывает " .. name .. ".")
     return
   end
+  -- на «Менялу» — обмен на ресурс, в «Коробку» — продажа (engine/changer.lua)
+  if Changer.onDrop(color, obj, c, back) then return end
   if Play.busy(color) then
     back(obj, color, "Сначала закончите розыгрыш предыдущей карты.")
     return
@@ -349,10 +352,13 @@ function Play.done(color, obj, c, rid, cost)
   end)
 end
 
--- Свои постоянные карты на столе (по автору, без классовых), кроме карты skip
+-- Свои постоянные карты на столе (по автору, без классовых), кроме карты skip.
+-- Старые первыми: при лимите игрок обычно убирает самую старую.
 function Play.permanentsOf(color, skip)
   local out = {}
-  for _, e in ipairs(Fx.permanents()) do
+  local all = Fx.permanents()   -- новые первыми
+  for i = #all, 1, -1 do
+    local e = all[i]
     if e.info.author == color and e.guid ~= skip and not e.info.class then
       table.insert(out, {guid = e.guid, obj = e.obj, id = e.info.id})
     end

@@ -111,17 +111,18 @@ end
 
 local function hostPanel()
   return string.format([[
-<Panel id="vvHost" rectAlignment="MiddleRight" offsetXY="-12 80" width="210" height="270"
+<Panel id="vvHost" rectAlignment="MiddleRight" offsetXY="-12 80" width="210" height="310"
        color="rgba(0.10,0.08,0.06,0.85)">
   <VerticalLayout padding="6 6 6 6" spacing="4">
     <Button id="vvStart" onClick="vvStartBtn" fontSize="15">Начать партию</Button>
-    <Button id="vvZero" onClick="vvZeroBtn" fontSize="14" tooltip="Вариант правил: в начале хода −1 Влияния за каждую Склонность на нуле. Включается до начала партии.">%s</Button>
+    <Button id="vvZero" onClick="vvZeroBtn" fontSize="14" tooltip="Правило игры (ТЗ 2.1): в начале хода −1 Влияния за каждую Склонность на нуле. Выключить можно до начала партии — если стол играет по закону, который её отменил.">%s</Button>
+    <Button id="vvChanger" onClick="vvChangerBtn" fontSize="14" tooltip="Убрать Менялу может только закон Победителя (ТЗ 2.5.2): нет обмена карт и платного добора.">%s</Button>
     <Button id="vvSkip" onClick="vvSkipBtn" fontSize="14" tooltip="Если игрок отошёл: закончить ход за него">Передать ход</Button>
     <Button id="vvSeat" onClick="vvSeatBtn" fontSize="14" tooltip="Пересесть на свободное место — удобно проверять игру за нескольких игроков">Пересесть</Button>
     <Button id="vvEnd" onClick="vvEndBtn" fontSize="15">Конец партии</Button>
     <Button id="vvRebuild" onClick="vvRebuildBtn" fontSize="13">Перерисовать стол</Button>
   </VerticalLayout>
-</Panel>]], esc(UIx.zeroLabel()))
+</Panel>]], esc(UIx.zeroLabel()), esc(Changer.label()))
 end
 
 -- Надпись на кнопке: в TTS у кнопки это атрибут text (UI.setValue её не меняет —
@@ -132,6 +133,7 @@ end
 
 function UIx.refreshHost()
   UIx.setButtonText("vvZero", UIx.zeroLabel())
+  UIx.setButtonText("vvChanger", Changer.label())
 end
 
 ---------------------------------------------------------------------------
@@ -152,15 +154,30 @@ local function turnPanel()
        color="rgba(0.10,0.08,0.06,0.88)" outline="#d4af37" outlineSize="1 1">
   <VerticalLayout padding="8 8 6 6" spacing="4">
     <Text id="vvTurnText" fontSize="18" fontStyle="Bold" color="#d4af37">%s</Text>
-    <Button id="vvEndTurn" onClick="vvEndTurnBtn" visibility="%s" fontSize="16" preferredHeight="34">Ход окончен</Button>
+    <HorizontalLayout spacing="6" preferredHeight="34">
+      <Button id="vvEndTurn" onClick="vvEndTurnBtn" visibility="%s" fontSize="16">Ход окончен</Button>
+      <Button id="vvBuy" onClick="vvBuyBtn" visibility="%s" fontSize="14" tooltip="Добор сверх бесплатной карты. Сдать карту Меняле — перетащите её на «Менялу»; продать — в «Коробку».">%s</Button>
+    </HorizontalLayout>
   </VerticalLayout>
-</Panel>]], tostring(turnActive()), esc(UIx.turnText()), S.current or "Black")
+</Panel>]], tostring(turnActive()), esc(UIx.turnText()), S.current or "Black", S.current or "Black", esc(UIx.buyLabel()))
+end
+
+-- Надпись кнопки платного добора у Менялы (ТЗ 2.5.2)
+function UIx.buyLabel()
+  if S.changer_off then return "Менялы нет" end
+  local ch = Data.rules.changer or {}
+  return string.format("Купить карту — %d %s", Util.int(ch.paid_draw_cost or 3),
+    Data.res[ch.paid_draw_resource or Data.rules.universal_resource].short)
 end
 
 function UIx.refreshTurn()
   UI.setAttribute("vvTurn", "active", tostring(turnActive()))
   UI.setValue("vvTurnText", UIx.turnText())
-  if S.current then UI.setAttribute("vvEndTurn", "visibility", S.current) end
+  if S.current then
+    UI.setAttribute("vvEndTurn", "visibility", S.current)
+    UI.setAttribute("vvBuy", "visibility", S.current)
+  end
+  UIx.setButtonText("vvBuy", UIx.buyLabel())
 end
 
 ---------------------------------------------------------------------------

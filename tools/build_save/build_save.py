@@ -26,7 +26,7 @@ SAVE_NAME = "Горе Побеждённым"
 FILE_NAME = "VaeVictis.json"
 
 # Порядок склейки модулей важен: каждый следующий пользуется предыдущими
-MODULES = ["util", "data", "state", "seats", "log", "resources", "board", "cards", "tokens", "patrons", "piles", "fx", "turn", "play", "ui", "setup"]
+MODULES = ["util", "data", "state", "seats", "log", "resources", "board", "cards", "tokens", "patrons", "piles", "fx", "turn", "play", "changer", "ui", "setup"]
 
 # Номер листа в TTS (CardID = номер*100 + ячейка). Не менять: номера попадут в сохранения.
 SHEET_KEYS = {"deck": 1, "spheres": 2, "class": 3, "law": 4, "portraits": 5}

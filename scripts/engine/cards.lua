@@ -81,6 +81,10 @@ end
 
 function Cards.precedentGroup(c)
   if c.category ~= "deck" then return nil end
+  -- сначала — карты, названные по имени («Петиция народа» приходит с Победителем)
+  for _, g in ipairs(Data.rules.precedent or {}) do
+    if has(g.names, c.name) then return g.id end
+  end
   for _, g in ipairs(Data.rules.precedent or {}) do
     if has(g.types, c.type) or has(g.mechanics, c.mechanic) then return g.id end
   end

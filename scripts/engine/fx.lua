@@ -21,6 +21,9 @@ function Fx.who(w, ctx)
   if w == "target" then return ctx.target end
   if w == "holder" then return ctx.holder end
   if w == "winner" then return S.winner end
+  -- автор и хозяин места снятой карты («Скандал в свете», «Перекуп», «Индульгенция»)
+  if w == "removed_author" then return ctx.removed_author end
+  if w == "removed_holder" then return ctx.removed_holder end
   return nil
 end
 
@@ -71,6 +74,7 @@ function Fx.permanents()
     local o = getObjectFromGUID(g)
     local pos = o and o.getPosition()
     local gone = not o or Play.handAt(pos) or Piles.inCenter("discard", pos) or Piles.inCenter("deck", pos)
+      or Piles.inCenter("box", pos)
       or (info.class and Board.inSeatZone(info.author, "class", pos))   -- классовую карту забрали к себе
     if gone then
       S.permanents[g] = nil
@@ -78,7 +82,12 @@ function Fx.permanents()
       table.insert(out, {guid = g, obj = o, info = info, card = Data.card[info.id]})
     end
   end
-  table.sort(out, function(a, b) return a.guid < b.guid end)
+  -- слева направо: новые первыми (FiNN 10.12.2026) — по номеру розыгрыша seq
+  table.sort(out, function(a, b)
+    local sa, sb = Util.int(a.info.seq), Util.int(b.info.seq)
+    if sa ~= sb then return sa > sb end
+    return a.guid < b.guid
+  end)
   return out
 end
 
@@ -162,7 +171,8 @@ function Fx.checkPlace(color, obj, c)
   end
   if place == "winner" then
     if not S.winner then return nil, "Трона ещё нет — " .. name(c) .. " кладут перед Победителем." end
-    if S.winner == color then return nil, "Победитель не кладёт " .. name(c) .. " сам себе." end
+    -- Победитель может положить карту поддержки трона и перед собой: тогда обе
+    -- половины эффекта его (FiNN 10.12.2026, дыра №6)
     if h ~= S.winner then return nil, "Положите " .. name(c) .. " на поле Победителя." end
     return h
   end
@@ -198,6 +208,12 @@ function Fx.precheck(color, c)
         if not e.info.class and e.info.author ~= color and e.info.holder == color then any = true end
       end
       if not any then return "Перед вами нет чужих постоянных карт." end
+    elseif p == "foreign_permanent" then
+      local any = false
+      for _, e in ipairs(Fx.permanents()) do
+        if Fx.removable(e) and e.info.author ~= color then any = true end
+      end
+      if not any then return "На столе нет чужих постоянных карт, которые можно снять." end
     elseif p == "discard_not_empty" then
       if #Piles.objects("discard") == 0 then return "Сброс пуст." end
     end
@@ -453,26 +469,158 @@ ops.discard_choose = function(a, ctx, nxt)
   end)
 end
 
-ops.remove_permanent = function(a, ctx, nxt)
+-- Снимаемая ли постоянная карта: классовые, «Услуга» (unremovable) и сама
+-- разыгрываемая карта не снимаются (ТЗ 2.5)
+function Fx.removable(e, skipObj)
+  return not e.info.class and e.obj ~= skipObj and not (e.card and e.card.unremovable)
+end
+
+-- Список постоянных карт под выбор: scope any — любые, foreign — чужие (автор не я),
+-- foreign_on_me — чужие, лежащие передо мной
+local function permanentChoices(ctx, scope)
   local list = {}
   for _, e in ipairs(Fx.permanents()) do
-    local ok = not e.info.class and e.obj ~= ctx.obj
-    if a.scope == "foreign_on_me" then ok = ok and e.info.author ~= ctx.me and e.info.holder == ctx.me end
+    local ok = Fx.removable(e, ctx.obj)
+    if scope == "foreign_on_me" then ok = ok and e.info.author ~= ctx.me and e.info.holder == ctx.me end
+    if scope == "foreign" then ok = ok and e.info.author ~= ctx.me end
     if ok then table.insert(list, e) end
-  end
-  if #list == 0 then
-    Log.add(name(ctx.card) .. ": снимать нечего.")
-    return nxt()
   end
   local labels = {}
   for _, e in ipairs(list) do
     local where = e.info.holder == "center" and "в центре" or ("перед " .. Log.who(e.info.holder or e.info.author))
-    table.insert(labels, e.card.name .. " — " .. where)
+    table.insert(labels, e.card.name .. " — " .. where .. " (автор " .. Log.who(e.info.author) .. ")")
   end
-  Fx.askList(ctx.me, "Какую постоянную карту снять?", labels, function(i)
-    Fx.removePermanent(list[i] or list[1], ctx.me, " (" .. name(ctx.card) .. ")")
+  return list, labels
+end
+
+-- Снять постоянную карту. to = "hand" — себе в руку («Перекуп»), иначе в сброс.
+-- Запоминает автора и хозяина места снятой карты (removed_author, removed_holder).
+ops.remove_permanent = function(a, ctx, nxt)
+  local list, labels = permanentChoices(ctx, a.scope)
+  if #list == 0 then
+    Log.add(name(ctx.card) .. ": снимать нечего.")
+    return nxt(a.stop_if_none)
+  end
+  Fx.askList(ctx.me, a.prompt or "Какую постоянную карту снять?", labels, function(i)
+    local e = list[i] or list[1]
+    ctx.removed_author, ctx.removed_holder = e.info.author, e.info.holder
+    if a.to == "hand" then
+      S.permanents[e.guid] = nil
+      e.obj.clearButtons()
+      Piles.toHand(e.obj, ctx.me)
+      Log.add(string.format("%s забирает себе в руку %s%s (%s).", Log.who(ctx.me), name(e.card),
+        e.info.holder and e.info.holder ~= "center" and (" (лежала перед " .. Log.who(e.info.holder) .. ")") or "", name(ctx.card)))
+    else
+      Fx.removePermanent(e, ctx.me, " (" .. name(ctx.card) .. ")")
+    end
     nxt()
   end)
+end
+
+-- «Самоуправство»: чужая постоянная карта остаётся на месте, автором становлюсь я.
+-- Она входит в мой лимит постоянных карт: лимит полон — убираю одну свою старую.
+ops.seize_permanent = function(a, ctx, nxt)
+  local list, labels = permanentChoices(ctx, "foreign")
+  if #list == 0 then
+    Log.add(name(ctx.card) .. ": присваивать нечего.")
+    return nxt()
+  end
+  Fx.askList(ctx.me, a.prompt or "Какую чужую постоянную карту присвоить?", labels, function(i)
+    local e = list[i] or list[1]
+    local was = e.info.author
+    local mine = Play.permanentsOf(ctx.me, e.guid)
+    local limit = Util.int(Data.rules.max_permanents_per_author)
+    local function take()
+      e.info.author = ctx.me
+      e.info.seq = Fx.nextSeq()
+      Log.add(string.format("%s присваивает %s: автор теперь он, а не %s (%s).", Log.who(ctx.me), name(e.card), Log.who(was), name(ctx.card)))
+      nxt()
+    end
+    if #mine < limit then return take() end
+    local l2 = {}
+    for _, m in ipairs(mine) do table.insert(l2, "Убрать «" .. Data.card[m.id].name .. "»") end
+    Fx.askList(ctx.me, "Лимит постоянных карт полон. Какую свою старую убрать в сброс?", l2, function(j)
+      local m = mine[j] or mine[1]
+      S.permanents[m.guid] = nil
+      m.obj.clearButtons()
+      Piles.discard(m.obj)
+      Log.add(string.format("%s убирает в сброс свою постоянную карту «%s» (лимит %d).", Log.who(ctx.me), Data.card[m.id].name, limit))
+      take()
+    end)
+  end)
+end
+
+-- Выбор из вариантов; у каждого варианта свой список действий
+ops.choose_option = function(a, ctx, nxt)
+  local labels = {}
+  for _, o in ipairs(a.options or {}) do table.insert(labels, o.label) end
+  if #labels == 0 then return nxt() end
+  Fx.askList(ctx.me, a.prompt or "Выберите вариант", labels, function(i)
+    local o = a.options[i] or a.options[1]
+    Fx.run(o["do"] or {}, ctx, function() nxt() end)
+  end)
+end
+
+-- Выполнить then, только если игрок who — не я (например, сняли карту не с себя)
+ops.if_other = function(a, ctx, nxt)
+  local who = Fx.who(a.who, ctx)
+  if who and who ~= "center" and who ~= ctx.me then
+    return Fx.run(a["then"] or {}, ctx, function() nxt() end)
+  end
+  nxt()
+end
+
+-- Заплатить n ОДНИМ ресурсом: первым по списку order, которого хватает;
+-- ни одного не хватает — сколько есть из первого ненулевого («Индульгенция»).
+-- "*" в order — любой ресурс (берётся тот, которого больше всего).
+ops.pay_first = function(a, ctx, nxt)
+  local from, to, n = Fx.who(a.from, ctx), Fx.who(a.to or "me", ctx), Fx.val(a.n, ctx)
+  if not (from and to) or n <= 0 then return nxt() end
+  local order = {}
+  for _, rid in ipairs(a.order or {}) do
+    if rid == "*" then
+      local best, bv = nil, -1
+      for _, r in ipairs(Data.resources) do
+        local v = Res.get(from, r.id)
+        if v > bv then best, bv = r.id, v end
+      end
+      table.insert(order, best)
+    else
+      table.insert(order, rid)
+    end
+  end
+  local pick = nil
+  for _, rid in ipairs(order) do
+    if Res.get(from, rid) >= n then pick = rid break end
+  end
+  if not pick then
+    for _, rid in ipairs(order) do
+      if Res.get(from, rid) > 0 then pick = rid break end
+    end
+  end
+  if pick then Res.transfer(from, to, pick, n, name(ctx.card) .. ":") end
+  nxt()
+end
+
+-- Содержание карты в начале хода автора («Гвардия»): заплатить n ресурса
+-- в банк; нечем — карта возвращается автору (классовая — в его зону)
+ops.upkeep = function(a, ctx, nxt)
+  local rid, n = Fx.rid(a.res, ctx), Fx.val(a.n, ctx)
+  if Res.get(ctx.me, rid) >= n then
+    Res.change(ctx.me, rid, -n, "содержание " .. name(ctx.card))
+    return nxt()
+  end
+  S.permanents[ctx.obj.getGUID()] = nil
+  ctx.obj.clearButtons()
+  if ctx.card.category == "class" then
+    ctx.obj.setRotation({0, Board.cardRot(ctx.me), 0})
+    ctx.obj.setPositionSmooth(Board.seatZonePos(ctx.me, "class", 2), false, true)
+  else
+    Piles.toHand(ctx.obj, ctx.me)
+  end
+  Log.add(string.format("%s: нечем платить содержание (%d %s) — %s возвращается к автору.",
+    Log.who(ctx.me), n, Data.res[rid].short, name(ctx.card)))
+  nxt()
 end
 
 -- Выбрать чужую сферу: сначала игрока, потом сферу
@@ -736,11 +884,18 @@ function Fx.play(color, obj, c, done)
   Fx.run(c.on_play, {me = color, card = c, obj = obj, vars = {}}, done)
 end
 
+-- Номер розыгрыша постоянной карты: новые срабатывают первыми (ТЗ 2.4)
+function Fx.nextSeq()
+  S.perm_seq = Util.int(S.perm_seq) + 1
+  return S.perm_seq
+end
+
 -- Постоянная карта легла на стол: запомнить автора, кнопки, сфера под ней
 function Fx.register(color, obj, c, done)
   S.permanents = S.permanents or {}
   local g = obj.getGUID()
-  local info = {author = color, id = c.id, class = c.category == "class" or nil, holder = Fx.holderAt(obj.getPosition())}
+  local info = {author = color, id = c.id, class = c.category == "class" or nil, holder = Fx.holderAt(obj.getPosition()),
+                seq = Fx.nextSeq()}
   S.permanents[g] = info
   Fx.addButtons(obj, c)
   if c.automation ~= "auto" then
@@ -778,7 +933,10 @@ function Fx.sphereIncome(sphere)
   end
 end
 
--- Начало хода color: постоянные карты перед ним и в центре (ТЗ 2.4)
+-- Начало хода color: постоянные карты перед ним и в центре (ТЗ 2.4), слева
+-- направо — новые первыми. Затем — карты, которые color разыграл и которые
+-- что-то делают в начале хода автора, где бы ни лежали (on_author_turn_start:
+-- содержание «Гвардии», доход «Долга»).
 function Fx.turnStart(color, done)
   local list, manual = {}, {}
   for _, e in ipairs(Fx.permanents()) do
@@ -787,10 +945,16 @@ function Fx.turnStart(color, done)
     local center = Piles.inCenter("center", pos)
     if (here or center) and e.card then
       if e.card.automation == "auto" and e.card.on_turn_start and #e.card.on_turn_start > 0 then
-        if here or e.card.place == "center" then table.insert(list, e) end
-      elseif e.card.automation ~= "auto" then
+        if here or e.card.place == "center" then table.insert(list, {e = e, ops = e.card.on_turn_start, holder = color}) end
+      elseif e.card.automation ~= "auto" and not e.card.on_author_turn_start then
         table.insert(manual, name(e.card))
       end
+    end
+  end
+  for _, e in ipairs(Fx.permanents()) do
+    local a = e.card and e.card.on_author_turn_start
+    if e.info.author == color and a and #a > 0 then
+      table.insert(list, {e = e, ops = a, holder = Fx.holderAt(e.obj.getPosition()) or color, author = true})
     end
   end
   if #manual > 0 then
@@ -799,10 +963,12 @@ function Fx.turnStart(color, done)
   local i = 0
   local function nextCard()
     i = i + 1
-    local e = list[i]
-    if not e then return done and done() end
+    local it = list[i]
+    if not it then return done and done() end
+    local e = it.e
+    if not S.permanents[e.guid] then return nextCard() end   -- карту уже сняли по ходу
     Log.add(string.format("Срабатывает %s (автор — %s).", name(e.card), Log.who(e.info.author)))
-    Fx.run(e.card.on_turn_start, {me = e.info.author, holder = color, target = color, card = e.card, obj = e.obj, vars = {}}, nextCard)
+    Fx.run(it.ops, {me = e.info.author, holder = it.holder, target = it.holder, card = e.card, obj = e.obj, vars = {}}, nextCard)
   end
   nextCard()
 end

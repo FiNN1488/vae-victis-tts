@@ -1,6 +1,7 @@
 -- Ход игрока (ТЗ 2.3, 2.4, 6.3).
--- Начало хода: доход сфер и жетонов Покровителей, «Цена нуля» (если включена),
--- постоянные карты перед игроком и в центре (engine/fx.lua), добор 1 карты.
+-- Начало хода (ТЗ 2.3): доход сфер, постоянные карты перед игроком и в центре
+-- (engine/fx.lua; новые первыми), затем проверка жетонов Покровителей и доход
+-- за них, «Цена нуля», добор 1 карты.
 -- Конец хода: кнопка «Ход окончен» проверяет предел руки и передаёт ход.
 -- Ход идёт по часовой стрелке (каждый передаёт ход игроку слева).
 -- Первого игрока модуль выбирает случайно.
@@ -40,7 +41,7 @@ function Turn.spheres(color)
   return out
 end
 
--- Доход в начале хода
+-- Доход сфер в начале хода (ТЗ 2.3, шаг 1.1)
 function Turn.income(color)
   local seen = {}
   for _, o in ipairs(Play.spheresOf(color)) do
@@ -54,11 +55,18 @@ function Turn.income(color)
       end
     end
   end
+end
+
+-- После сфер и постоянных карт (ТЗ 2.3, шаги 1.3–1.4): проверка жетонов
+-- Покровителей, +1 Влияния за каждый свой жетон, «Цена нуля»
+function Turn.afterIncome(color)
+  S.patrons_frozen = nil
+  Patrons.updateAll()
   local n = Patrons.count(color)
   if n > 0 then
     Res.change(color, universal(), n, "жетоны Покровителей (" .. n .. ")")
   end
-  if S.zero_price then
+  if S.zero_price and S.winner ~= color then
     local k = 0
     for _, r in ipairs(Data.resources) do
       if not r.hidden and Res.get(color, r.id) == 0 then k = k + 1 end
@@ -89,11 +97,16 @@ function Turn.begin(color)
   S.current = color
   Play.newTurn(color)
   Log.add("Начало хода: " .. Log.who(color) .. ".")
+  -- Внутри фазы дохода жетоны Покровителей не двигаются (FiNN 10.12.2026):
+  -- проверка один раз — после сфер и постоянных карт
+  S.patrons_frozen = true
   Turn.income(color)
   UIx.refreshTurn()
   -- постоянные карты могут спросить автора (например, «Шантаж») — добор после них
   Fx.turnStart(color, function()
-    if S.current == color then Piles.draw(color) end
+    if S.current ~= color then return end
+    Turn.afterIncome(color)
+    Piles.draw(color)
   end)
   broadcastToAll("Ходит " .. Seats.name(color) .. ".", {0.83, 0.69, 0.22})
 end
@@ -121,6 +134,7 @@ function Turn.finish(player, force)
       return
     end
     Play.cancel(color)
+    if S.patrons_frozen then S.patrons_frozen = nil; Patrons.updateAll() end
     Log.add("Ведущий передаёт ход дальше за " .. Log.who(color) .. ".")
   else
     if player.color ~= color then

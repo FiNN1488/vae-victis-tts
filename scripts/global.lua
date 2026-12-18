@@ -66,6 +66,8 @@ end
 function vvEndTurnBtn(player) Turn.finish(player, false) end
 function vvSkipBtn(player) Turn.finish(player, true) end
 function vvZeroBtn(player) Setup.toggleZeroPrice(player) end
+function vvChangerBtn(player) Changer.toggle(player) end
+function vvBuyBtn(player) Changer.buy(player) end
 function vvSeatBtn(player) Seats.changeSeat(player) end
 
 -- Кнопки на лежащих постоянных картах (engine/fx.lua)

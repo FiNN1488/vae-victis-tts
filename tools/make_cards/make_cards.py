@@ -15,6 +15,9 @@
 Запуск:
     python tools/make_cards/make_cards.py              # все карты + рубашки + листы
     python tools/make_cards/make_cards.py id1 id2 ...  # только указанные карты
+    python tools/make_cards/make_cards.py --sheets id1 id2 ...
+        # перерисовать указанные карты и пересобрать листы; остальные карты
+        # и рубашки берутся готовыми из assets/cards (не перерисовываются)
 """
 import json
 import math
@@ -39,8 +42,11 @@ INK = "#201a12"       # основной тёмный текст
 MUTED = "#6b6256"     # приглушённый текст
 GOLD = "#d4af37"      # золото (карты Победителя, рубашки)
 
-REG = ["C:/Windows/Fonts/arial.ttf", "DejaVuSans.ttf"]
-BOLD = ["C:/Windows/Fonts/arialbd.ttf", "DejaVuSans-Bold.ttf"]
+# Arial (Windows); на Linux — Liberation Sans (метрики Arial), затем DejaVu Sans
+REG = ["C:/Windows/Fonts/arial.ttf", "LiberationSans-Regular.ttf",
+       "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "DejaVuSans.ttf"]
+BOLD = ["C:/Windows/Fonts/arialbd.ttf", "LiberationSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf", "DejaVuSans-Bold.ttf"]
 
 
 def load_font(names, size):
@@ -282,8 +288,10 @@ def main():
     data = json.loads(CARDS.read_text(encoding="utf-8"))
     all_cards = data["cards"]
     all_cards = all_cards + portrait_cards(all_cards)
-    wanted = set(sys.argv[1:])
-    cards = [c for c in all_cards if c["id"] in wanted] if wanted else all_cards
+    args = sys.argv[1:]
+    sheets_only = "--sheets" in args
+    wanted = set(a for a in args if a != "--sheets")
+    cards = [c for c in all_cards if c["id"] in wanted] if (wanted or sheets_only) else all_cards
 
     for p in (OUTDIR, BACKDIR, SHEETDIR):
         p.mkdir(parents=True, exist_ok=True)
@@ -298,16 +306,24 @@ def main():
     for line in FIT_REPORT:
         print("  " + line)
 
-    if wanted:
+    if wanted and not sheets_only:
         print("Выбраны отдельные карты — рубашки и листы не пересобираю.")
         return
 
     back_imgs = {}
-    for name, (sub, bg, accent) in BACKS.items():
-        img = render_back(f, sub, bg, accent)
-        img.save(BACKDIR / f"{name}.png")
-        back_imgs[name] = img
-    print(f"Нарисовано рубашек: {len(back_imgs)} -> {BACKDIR}")
+    if sheets_only:
+        # остальные карты и рубашки — готовые картинки с диска
+        for c in all_cards:
+            if c["id"] not in card_imgs:
+                card_imgs[c["id"]] = Image.open(OUTDIR / f"{c['id']}.png").convert("RGB")
+        for name in BACKS:
+            back_imgs[name] = Image.open(BACKDIR / f"{name}.png").convert("RGB")
+    else:
+        for name, (sub, bg, accent) in BACKS.items():
+            img = render_back(f, sub, bg, accent)
+            img.save(BACKDIR / f"{name}.png")
+            back_imgs[name] = img
+        print(f"Нарисовано рубашек: {len(back_imgs)} -> {BACKDIR}")
 
     manifest = {"card_size": [W, H], "sheets": {}}
     for name, pick, back in SHEETS:

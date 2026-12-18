@@ -1,5 +1,5 @@
 {
-  "_comment": "Эффекты карт для движка (ТЗ 7). Ключ — id карты из cards.json. tools/make_cards/build_cards.py вклеивает эти поля в cards.json. Чтобы перевести карту на ручной режим, достаточно поставить \"automation\": \"manual\". Поля: place — куда кладётся постоянная карта (self — перед собой, target — перед целью: цель — тот, на чьё поле положили, winner — перед Победителем, center — в центр, sphere_own / sphere_any — на свою / любую сферу); precheck — что должно быть на столе, иначе карта не разыгрывается (other_sphere, any_permanent, foreign_permanent_on_me, discard_not_empty); requires — сколько ресурса нужно сверх цены; on_play — действия при розыгрыше; on_turn_start — в начале хода того, перед кем лежит карта (для center — каждого игрока); on_sphere_income — когда сфера под картой приносит доход; buttons — кнопки на лежащей карте; manual_note — что остаётся людям. Действия (op): change, transfer, if_res, choose_player, choose_resource, choose_number, draw, discard_random, discard_choose, swap_random, remove_permanent, take_sphere, destroy_sphere, buyout, peek_res, scout, archive. Кто: me — разыгравший, target — цель, holder — тот, перед кем лежит карта, winner — Победитель. Числа: 3, \"$имя\" (выбранное раньше), {\"neg\": …}, {\"half\": …}, {\"res\": id} (ваш ресурс), {\"count\": \"my_spheres\"}, {\"min\": [ … ]}.",
+  "_comment": "Эффекты карт для движка (ТЗ 7). Ключ — id карты из cards.json. tools/make_cards/build_cards.py вклеивает эти поля в cards.json. Чтобы перевести карту на ручной режим, достаточно поставить \"automation\": \"manual\". Поля: place — куда кладётся постоянная карта (self — перед собой, target — перед целью: цель — тот, на чьё поле положили, winner — перед Победителем, center — в центр, sphere_own / sphere_any — на свою / любую сферу); precheck — что должно быть на столе, иначе карта не разыгрывается (other_sphere, any_permanent, foreign_permanent, foreign_permanent_on_me, discard_not_empty); requires — сколько ресурса нужно сверх цены; on_play — действия при розыгрыше; on_turn_start — в начале хода того, перед кем лежит карта (для center — каждого игрока); on_sphere_income — когда сфера под картой приносит доход; on_author_turn_start — в начале хода автора, где бы карта ни лежала (содержание Гвардии, доход Долга); unremovable — карту не снимают карты снятия («Услуга»); buttons — кнопки на лежащей карте; manual_note — что остаётся людям. Действия (op): change, transfer, if_res, choose_player, choose_resource, choose_number, draw, discard_random, discard_choose, swap_random, remove_permanent (scope: any, foreign, foreign_on_me; to: hand), seize_permanent, choose_option, if_other, pay_first, upkeep, take_sphere, destroy_sphere, buyout, peek_res, scout, archive. Кто: me — разыгравший, target — цель, holder — тот, перед кем лежит карта, winner — Победитель, removed_author и removed_holder — автор и хозяин места только что снятой карты. Числа: 3, \"$имя\" (выбранное раньше), {\"neg\": …}, {\"half\": …}, {\"res\": id} (ваш ресурс), {\"count\": \"my_spheres\"}, {\"min\": [ … ]}.",
 
   "prisyaga-voysk": {
     "automation": "auto", "place": "winner",
@@ -44,26 +44,8 @@
   "rodovye-zemli": {
     "automation": "auto", "place": "sphere_own", "protects_sphere": true
   },
-  "obvineniya-v-korrupcii": {
-    "automation": "auto",
-    "on_play": [
-      {"op": "choose_player", "prompt": "Кого обвинить в коррупции?"},
-      {"op": "choose_resource", "as": "r", "from": "open", "prompt": "Какую Склонность цель теряет (−3)?"},
-      {"op": "change", "who": "target", "res": "$r", "n": -3},
-      {"op": "change", "who": "me", "res": "wealth", "n": 3}
-    ]
-  },
-  "shantazh": {
-    "automation": "auto", "place": "target",
-    "on_turn_start": [
-      {"op": "choose_resource", "as": "r", "from": "all", "prompt": "«Шантаж»: какой ресурс жертва платит вам (1)?"},
-      {"op": "transfer", "from": "holder", "to": "me", "res": "$r", "n": 1}
-    ],
-    "buttons": [
-      {"label": "Откупиться: 6", "who": "holder", "own_turn": true,
-       "pay": [{"res": "influence", "n": 6}, {"res": "aristocracy", "n": 6}], "discard": true}
-    ]
-  },
+  "obvineniya-v-korrupcii": {"automation": "auto", "on_play": [{"op": "choose_player", "prompt": "Кого обвинить в коррупции?"}, {"op": "choose_option", "prompt": "Что теряет цель?", "options": [{"label": "−3 Склонности народа", "do": [{"op": "change", "who": "target", "res": "people", "n": -3}]}, {"label": "−3 Влияния", "do": [{"op": "change", "who": "target", "res": "influence", "n": -3}]}]}, {"op": "change", "who": "me", "res": "wealth", "n": 3}]},
+  "shantazh": {"automation": "auto", "place": "target", "on_turn_start": [{"op": "choose_resource", "as": "r", "from": "open", "prompt": "«Шантаж»: какую Склонность жертва платит вам (1)?"}, {"op": "transfer", "from": "holder", "to": "me", "res": "$r", "n": 1}], "buttons": [{"label": "Откупиться: 6", "who": "holder", "own_turn": true, "pay": [{"res": "influence", "n": 6}, {"res": "wealth", "n": 6}], "discard": true}]},
   "verhovnyy-sud": {"automation": "manual", "manual_note": "Голосование и «Канцелярия» — этап 5."},
   "sponsorstvo": {
     "automation": "auto", "place": "winner",
@@ -87,15 +69,7 @@
        ]}
     ]
   },
-  "hleba-i-zrelisch": {
-    "automation": "auto",
-    "on_play": [
-      {"op": "choose_number", "as": "n", "min": 0, "max": {"min": [5, {"res": "wealth"}]}, "step": 1,
-       "prompt": "Сколько Богатства потратить на зрелища (до 5)?"},
-      {"op": "change", "who": "me", "res": "wealth", "n": {"neg": "$n"}},
-      {"op": "change", "who": "me", "res": "people", "n": "$n"}
-    ]
-  },
+  "hleba-i-zrelisch": {"automation": "auto", "place": "self", "buttons": [{"label": "Зрелища: Богатство → народ", "who": "author", "own_turn": true, "once_per_turn": true, "do": [{"op": "choose_number", "as": "n", "min": 0, "max": {"min": [5, {"res": "wealth"}]}, "step": 1, "prompt": "Сколько Богатства потратить на зрелища (до 5)? Столько же получите Склонности народа."}, {"op": "change", "who": "me", "res": "wealth", "n": {"neg": "$n"}}, {"op": "change", "who": "me", "res": "people", "n": "$n"}]}]},
   "priznanie-imperatora": {
     "automation": "auto", "place": "winner",
     "on_turn_start": [
@@ -116,20 +90,11 @@
     "automation": "auto", "place": "sphere_any",
     "on_sphere_income": [{"op": "change", "who": "me", "res": "wealth", "n": 1}]
   },
-  "liturgiya": {
-    "automation": "auto",
-    "on_play": [
-      {"op": "choose_number", "as": "n", "min": 0, "max": {"res": "influence"}, "step": 2,
-       "prompt": "Сколько Влияния потратить (чётное число)? Каждые 2 — +1 народа и +1 церкви."},
-      {"op": "change", "who": "me", "res": "influence", "n": {"neg": "$n"}},
-      {"op": "change", "who": "me", "res": "people", "n": {"half": "$n"}},
-      {"op": "change", "who": "me", "res": "church", "n": {"half": "$n"}}
-    ]
-  },
-  "indulgenciya": {
-    "automation": "auto", "precheck": ["foreign_permanent_on_me"],
-    "on_play": [{"op": "remove_permanent", "scope": "foreign_on_me"}]
-  },
+  "liturgiya": {"automation": "auto", "place": "self", "buttons": [{"label": "Литургия: Влияние → народ и церковь", "who": "author", "own_turn": true, "once_per_turn": true, "do": [{"op": "choose_number", "as": "n", "min": 0, "max": {"res": "influence"}, "step": 2, "prompt": "Сколько Влияния потратить (чётное число)? Каждые 2 — +1 народа и +1 церкви."}, {"op": "change", "who": "me", "res": "influence", "n": {"neg": "$n"}}, {"op": "change", "who": "me", "res": "people", "n": {"half": "$n"}}, {"op": "change", "who": "me", "res": "church", "n": {"half": "$n"}}]}]},
+  "indulgenciya": {"automation": "auto", "precheck": ["foreign_permanent"], "on_play": [{"op": "remove_permanent", "scope": "foreign", "stop_if_none": true, "prompt": "Какую чужую постоянную карту снять (с себя или с другого)?"}, {"op": "if_other", "who": "removed_holder", "then": [{"op": "pay_first", "from": "removed_holder", "to": "me", "n": 2, "order": ["wealth", "influence", "church", "*"]}]}]},
+  "skandal-v-svete": {"automation": "auto", "precheck": ["foreign_permanent"], "on_play": [{"op": "remove_permanent", "scope": "foreign", "stop_if_none": true, "prompt": "Какую чужую постоянную карту снять?"}, {"op": "change", "who": "removed_author", "res": "aristocracy", "n": -2}]},
+  "samoupravstvo": {"automation": "auto", "precheck": ["foreign_permanent"], "on_play": [{"op": "seize_permanent", "prompt": "Какую чужую постоянную карту присвоить?"}]},
+  "perekup": {"automation": "auto", "precheck": ["foreign_permanent"], "requires": {"res": "wealth", "n": 2}, "on_play": [{"op": "remove_permanent", "scope": "foreign", "to": "hand", "stop_if_none": true, "prompt": "Какую чужую постоянную карту забрать себе в руку?"}, {"op": "transfer", "from": "me", "to": "removed_author", "res": "wealth", "n": 2}]},
   "plebiscit": {
     "automation": "auto", "place": "winner",
     "on_turn_start": [
@@ -158,16 +123,19 @@
   },
   "manifest-o-svobodah": {"automation": "manual", "manual_note": "Кодекс — этап 5."},
   "veto": {"automation": "manual", "manual_note": "Окна ожидания «Вето» нет (решено FiNN 05.12.2026). Как именно отменять эффект — решаем на этапе 5: карты Совета приходят в колоду с первым Победителем."},
+  "sozyv-soveta": {"automation": "manual", "manual_note": "Голосование и лестница цены отмены — этап 5."},
+  "zakonoproekt": {"automation": "manual", "manual_note": "Голосование — этап 5."},
   "chrezvychaynaya-mera": {"automation": "manual", "manual_note": "Законы — этап 5."},
   "taynyy-ukaz": {"automation": "manual", "manual_note": "Кодекс — этап 5."},
   "konfiskaciya": {"automation": "manual", "manual_note": "Собственность трона — этап 5."},
 
-  "gvardiya": {"automation": "auto", "guard": true,
-    "manual_note": "Генерал может забрать карту в любой момент — просто перетащите её."},
-  "dolg": {"automation": "manual", "manual_note": "Голосование — этап 5."},
+  "gvardiya": {"automation": "auto", "guard": true, "on_author_turn_start": [{"op": "upkeep", "res": "wealth", "n": 1}], "manual_note": "Генерал может забрать карту в любой момент — просто перетащите её в свою зону. Содержание: 1 Богатства в начале хода Генерала."},
+  "dolg": {"automation": "manual", "on_author_turn_start": [{"op": "change", "who": "me", "res": "influence", "n": 1}], "manual_note": "Заём (не меньше 3 Богатства) и погашение (+2) — вручную; голос должника — этап 5. +1 Влияния Патрицию в начале его хода считается сам."},
   "kancelyariya": {"automation": "manual", "manual_note": "Законы — этап 5."},
   "blagoslovenie": {"automation": "manual", "manual_note": "Кодекс — этап 5."},
-  "pravo-krovi": {"automation": "manual", "manual_note": "Заговор и война — этапы 5–6."},
+  "delatel-koroley": {"automation": "manual", "manual_note": "Заговор и война — этапы 5–6."},
+  "usluga": {"automation": "manual", "unremovable": true, "manual_note": "Требование и его выполнение — следят игроки; потери Победителя — этап 5."},
+  "kraynyaya-mera": {"automation": "manual", "manual_note": "Достаньте нужную карту из коробки модуля или из коробки стола вручную; сама «Крайняя мера» уходит в коробку."},
   "kuluarnyy-sgovor": {"automation": "manual", "manual_note": "Заговор и голосование — этап 5."},
   "yad-v-kubke": {"automation": "manual", "manual_note": "Заговор и трон — этап 5."},
 
