@@ -46,12 +46,19 @@ function Piles.size(obj)
 end
 
 -- Карту — в руку игрока (одиночную карту TTS раздать не умеет, кладём сами)
+-- Поворот карты лицом к хозяину руки. У карт в TTS свой отсчёт поворота:
+-- лицом к игроку карта повёрнута на 180° относительно зоны руки
+-- (без этого карта, вернувшаяся в руку, лежала вверх ногами — FiNN 05.12.2026).
+function Piles.handRot(h)
+  return {0, ((h.rotation.y or h.rotation[2] or 0) + 180) % 360, 0}
+end
+
 function Piles.toHand(card, color)
   local pl = Player[color]
   local h = pl and pl.getHandTransform and pl.getHandTransform()
   if not h then return end
   card.setLock(false)
-  card.setRotation(h.rotation)
+  card.setRotation(Piles.handRot(h))
   card.setPositionSmooth({h.position.x, h.position.y + 0.5, h.position.z}, false, true)
 end
 
@@ -94,6 +101,21 @@ function Piles.draw(color, retry)
   end
   Log.add(Log.who(color) .. " берёт карту из колоды.")
   return true
+end
+
+-- Карту из колоды — под низ колоды. Своей команды у TTS нет: вынимаем карту,
+-- кладём на место колоды, колоду — сверху, и склеиваем стопку.
+function Piles.toBottom(deck, guid)
+  local p = deck.getPosition()
+  local rot = deck.getRotation()
+  deck.takeObject({guid = guid, position = {p.x, p.y + 4, p.z}, smooth = false, callback_function = function(card)
+    local d = Piles.pile("deck") or deck
+    local dp = d.getPosition()
+    card.setRotation(rot)
+    card.setPosition({dp.x, dp.y, dp.z})
+    d.setPosition({dp.x, dp.y + 1, dp.z})
+    Wait.time(function() group({card, d}) end, 0.5)
+  end})
 end
 
 -- Карту со стола — в сброс, лицом вверх, на верх стопки

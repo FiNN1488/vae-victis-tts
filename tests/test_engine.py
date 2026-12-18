@@ -68,6 +68,24 @@ local function newObj(kind)
   o.getGMNotes = function() return o.data and o.data.GMNotes or "" end
   o.setLock = function(v) o.locked = v end
   o.setPositionSmooth = function(p) o.setPosition(p) end
+  o.getRotation = function() return o.rot or {0, 0, 0} end
+  o.getObjects = function()
+    local out = {}
+    for i, c in ipairs(o.data and o.data.ContainedObjects or {}) do
+      table.insert(out, {index = i - 1, guid = "in" .. o.guid .. "_" .. i, gm_notes = c.GMNotes, name = c.Nickname})
+    end
+    return out
+  end
+  o.takeObject = function(p)
+    local list = o.data.ContainedObjects
+    local idx = 1
+    for i, _ in ipairs(list) do if ("in" .. o.guid .. "_" .. i) == p.guid then idx = i end end
+    local cd = table.remove(list, idx)
+    local c = spawnObjectData({data = cd})
+    if p.position then c.setPosition(p.position) end
+    if p.callback_function then p.callback_function(c) end
+    return c
+  end
   _objects[o.guid] = o
   return o
 end
@@ -121,7 +139,15 @@ end
 Player = {}
 for i, c in ipairs({"White", "Red", "Yellow", "Green", "Blue", "Purple"}) do
   Player[c] = {seated = i <= 4, steam_name = "Игрок" .. i, color = c,
-    getHandObjects = function() return _hands[c] or {} end,
+    getHandObjects = function()
+      if _hands[c] then return _hands[c] end
+      local out = {}
+      for _, o in pairs(_objects) do
+        if o.type == "Card" and o.pos and Play.handAt(o.getPosition()) == c then table.insert(out, o) end
+      end
+      table.sort(out, function(x, y) return x.guid < y.guid end)
+      return out
+    end,
     getHandTransform = function()
       local p = handPos(c)
       return {position = {x = p[1], y = p[2], z = p[3]}, rotation = {0, 0, 0}}
@@ -279,15 +305,15 @@ def test_turns(lua, g):
     lua.execute('S.zero_price = false')
 
     print("Ход окончен")
-    lua.execute('_hands.Yellow = {}; for i = 1, 8 do table.insert(_hands.Yellow, {type = "Card"}) end')
+    lua.execute('_hands.Yellow = {}; for i = 1, 11 do table.insert(_hands.Yellow, {type = "Card"}) end')
     lua.execute('vvEndTurnBtn(makePlayer("Red"))')
     check(g.S.current == "Yellow", "чужой игрок закончить ход не может")
     lua.execute('vvEndTurnBtn(makePlayer("Yellow"))')
-    check(g.S.current == "Yellow", "на руке 8 карт — ход не передаётся")
+    check(g.S.current == "Yellow", "на руке 11 карт — ход не передаётся (предел 10)")
     check(any("Сбросьте" in c or "Перетащите ещё 1" in c for c in to_py(lua.eval("_chat"))[-2:]), "игрок видит, сколько сбросить")
     lua.execute('table.remove(_hands.Yellow)')
     lua.execute('vvEndTurnBtn(makePlayer("Yellow"))')
-    check(g.S.current == "Red", "7 карт — ход перешёл к следующему по часовой (Красному)")
+    check(g.S.current == "Red", "10 карт — ход перешёл к следующему по часовой (Красному)")
     lua.execute('vvSkipBtn(makePlayer("Yellow", false))')
     check(g.S.current == "Red", "передать ход за другого может только хозяин стола")
     lua.execute('vvSkipBtn(makePlayer("White", true))')
@@ -295,19 +321,19 @@ def test_turns(lua, g):
 
     print("Оплата карт")
     lua.execute('S.players.White.res.influence = 10; S.players.White.res.army = 10; S.players.White.res.wealth = 0')
-    mil = lua.eval('findCard("Военное", "permanent")')
+    mil = "podderzhka-armii"   # постоянная, кладётся перед собой
     lua.execute(f'card1 = makeCard("{mil}", "White"); playCard("White", card1, "White", 2, 10)')
     check(g._ui["attrs"]["dlg_White.active"] == "true", "вытащил карту на стол — открылось окно оплаты")
     check(lua.eval('dlgButtons("White")') == 3, "своё сословие: Влияние, армия или отмена")
     check(lua.eval('card1.locked') == True, "пока идёт оплата, карта закреплена")
-    lua.execute('dlg("White", 2)')
+    lua.execute('dlg("White", 2); flushTimers()')
     cost = lua.eval(f'Data.card["{mil}"].cost')
     check(g.Res.get("White", "army") == 10 - cost, f"оплачено армией: 10 → {10 - cost}")
     check(g._ui["attrs"]["dlg_White.active"] == "false", "окно закрылось")
     check(lua.eval('S.permanents[card1.getGUID()] ~= nil'), "постоянная карта учтена за автором")
     check(any("разыгрывает" in l and "платит" in l for l in last_logs(g, 3)), "розыгрыш и оплата в логе")
 
-    church = lua.eval('findCard("Церковное", "instant")')
+    church = "greh-gordyni"   # разовая, эффект пока ручной
     lua.execute(f'card2 = makeCard("{church}", "White"); playCard("White", card2, "White", 2, 10)')
     check(lua.eval('dlgButtons("White")') == 2, "чужое сословие: только Влияние (и отмена)")
     i1 = g.Res.get("White", "influence")
@@ -318,7 +344,7 @@ def test_turns(lua, g):
     lua.execute('playCard("White", card2, "White", 2, 10); dlg("White", 1); flushTimers()')
     check(lua.eval('Piles.inCenter("discard", card2.getPosition())'), "разовая карта после оплаты ушла в сброс")
 
-    fin = lua.eval('findCard("Финансовое", "instant")')
+    fin = "hleba-i-zrelisch"
     opts = list(to_py(lua.eval(f'Pay.options("White", Data.card["{fin}"])')))
     check(opts == ["wealth"], f"финансовая карта для Генерала — только Богатство: {opts}")
     opts = list(to_py(lua.eval(f'Pay.options("Red", Data.card["{fin}"])')))
@@ -339,9 +365,9 @@ def test_turns(lua, g):
     check(lua.eval('Play.handAt(card5.getPosition())') == "White", "карту Победителя без трона не сыграть")
 
     print("Лимит постоянных карт")
-    lua.execute(f'card6 = makeCard("{mil}", "White"); playCard("White", card6, "White", 0, 10); dlg("White", 1)')
+    lua.execute(f'card6 = makeCard("{mil}", "White"); playCard("White", card6, "White", 0, 10); dlg("White", 1); flushTimers()')
     check(len(to_py(lua.eval('Play.permanentsOf("White")'))) == 2, "две постоянные карты — лимит не превышен")
-    lua.execute(f'card7 = makeCard("{mil}", "White"); playCard("White", card7, "White", -2, 10); dlg("White", 1)')
+    lua.execute(f'card7 = makeCard("{mil}", "White"); playCard("White", card7, "White", -2, 10); dlg("White", 1); flushTimers()')
     check(g._ui["attrs"]["dlg_White.active"] == "true", "третья постоянная — спрашивает, какую старую убрать")
     lua.execute('dlg("White", 1)')
     check(lua.eval('Piles.inCenter("discard", card1.getPosition())'), "выбранная старая карта ушла в сброс")
@@ -381,6 +407,381 @@ def test_turns(lua, g):
           "после загрузки незаконченный розыгрыш отменён, карта в руке")
 
 
+def test_effects(lua, g):
+    L = lua.execute
+    E = lua.eval
+    print("Эффекты: раскладка постоянных карт")
+    L('_hands.Yellow = nil; S.current = "White"; S.pending = {}; S.permanents = {}')
+    L('for _, c in ipairs(S.order) do for _, r in ipairs(Data.resources) do S.players[c].res[r.id] = 10 end end')
+    L('d1 = makeCard("dezertirstvo", "White"); playCard("White", d1, "White", 2, 10)')
+    check(E('Play.handAt(d1.getPosition())') == "White", "«Дезертирство» на своём поле — назад в руку")
+    check(any("против которого" in c for c in to_py(E("_chat"))[-2:]), "подсказка: положите на поле цели")
+    L('playCard("White", d1, "Red", 2, 10)')
+    check(g._ui["attrs"]["dlg_White.active"] == "true", "на поле Красного — окно оплаты")
+    L('dlg("White", 1); flushTimers()')
+    check(E('S.permanents[d1.getGUID()].holder') == "Red", "карта учтена: лежит перед Красным, автор Белый")
+    L('p1 = makeCard("prisyaga-voysk", "White"); playCard("White", p1, "Red", 0, 10)')
+    check(E('Play.handAt(p1.getPosition())') == "White", "«Присяга войск» без трона не кладётся")
+
+    print("Эффекты: начало хода")
+    ra, wa = g.Res.get("Red", "army"), g.Res.get("White", "army")
+    L('Turn.begin("Red")')
+    check(g.Res.get("Red", "army") == ra - 1 + 0 and g.Res.get("White", "army") == wa + 1,
+          "«Дезертирство»: у Красного −1 армии, у Белого +1")
+    check(any("Срабатывает «Дезертирство»" in l for l in last_logs(g, 12)), "срабатывание в логе")
+    L('S.current = "White"')
+
+    print("Эффекты: разовые карты")
+    L('S.players.Red.res.army = 10; S.players.White.res.wealth = 10')
+    L('o1 = makeCard("obvineniya-v-korrupcii", "White"); playCard("White", o1, "White", 0, 6); dlg("White", 1); flushTimers()')
+    check(g._ui["attrs"]["dlg_White.active"] == "true", "«Обвинения»: спрашивает цель")
+    L('S.players.Red.res.people = 10; S.players.Red.res.influence = 10')
+    L('dlg("White", 1)')   # Красный (первый из других по местам)
+    check(E('dlgButtons("White")') == 2, "«Обвинения»: на выбор −3 народа или −3 Влияния")
+    L('dlg("White", 1)')   # народ
+    check(g.Res.get("Red", "people") == 7 and g.Res.get("Red", "army") == 10, "цель (Красный) теряет 3 народа")
+    check(g.Res.get("White", "wealth") == 13, "Белый получает 3 Богатства")
+    L('S.players.White.res.influence = 10')
+    L('S.permanents = {}')
+    L('l1 = makeCard("liturgiya", "White"); playCard("White", l1, "White", 0, 10); dlg("White", 1); flushTimers()')
+    check(E('S.permanents[l1.getGUID()] ~= nil'), "«Литургия» — постоянная карта перед автором (конвертер)")
+    i0, p0, c0 = g.Res.get("White", "influence"), g.Res.get("White", "people"), g.Res.get("White", "church")
+    L('vvCardBtn1(l1, "White"); dlg("White", 2); dlg("White", 2); dlg("White", 1)')   # +2, +2, Готово
+    check(g.Res.get("White", "influence") == i0 - 4 and g.Res.get("White", "people") == p0 + 2
+          and g.Res.get("White", "church") == c0 + 2, "«Литургия»: 4 Влияния → +2 народа и +2 церкви")
+    L('vvCardBtn1(l1, "White")')
+    check(g._ui["attrs"]["dlg_White.active"] == "false", "«Литургия»: второй раз за ход — нельзя")
+    dealt0 = to_py(E("_dealt")).get("White", 0)
+    L('dn = makeCard("doneseniya", "White"); playCard("White", dn, "White", 0, 6); dlg("White", 1); flushTimers()')
+    check(to_py(E("_dealt")).get("White", 0) == dealt0 + 2, "«Донесения»: взял 2 карты")
+    L('S.players.White.res.influence = 20')
+    L('for i = 1, 3 do makeCard("greh-gordyni", "Red") end')
+    nred = len(to_py(E('Fx.hand("Red")')))
+    L('ph = makeCard("perehvat", "White"); playCard("White", ph, "White", 0, 6); dlg("White", 1); flushTimers(); dlg("White", 1)')
+    check(len(to_py(E('Fx.hand("Red")'))) == nred - 1, "«Перехват»: Красный сбросил случайную карту")
+    L('sk = makeCard("smena-kursa", "White"); makeCard("greh-gordyni", "White"); makeCard("greh-gordyni", "White")')
+    nh = len(to_py(E('Fx.hand("White")')))
+    dealt1 = to_py(E("_dealt")).get("White", 0)
+    L('playCard("White", sk, "White", 0, 6); dlg("White", 1); flushTimers(); dlg("White", 2); dlg("White", 3); dlg("White", 1); flushTimers()')
+    check(to_py(E("_dealt")).get("White", 0) == dealt1 + 2, "«Смена курса»: сбросил 2 — взял 2")
+    check(len(to_py(E('Fx.hand("White")'))) == nh - 1 - 2, "из руки ушли 2 карты и сама «Смена курса»")
+
+    print("Эффекты: сферы")
+    L('for _, c in ipairs(S.order) do for _, r in ipairs(Data.resources) do S.players[c].res[r.id] = 20 end end')
+    red_sph = len(to_py(E('Play.spheresOf("Red")')))
+    L('pz = makeCard("podzhog", "White"); playCard("White", pz, "White", 0, 6); dlg("White", 1); flushTimers()')
+    L('dlg("White", 1); dlg("White", 1)')   # у кого: Красный; какую: первую
+    check(len(to_py(E('Play.spheresOf("Red")'))) == red_sph - 1, "«Поджог»: у Красного одной сферой меньше")
+    yel = len(to_py(E('Play.spheresOf("Yellow")')))
+    wsp = len(to_py(E('Play.spheresOf("White")')))
+    L('rq = makeCard("rekviziciya", "White"); playCard("White", rq, "White", 0, 6); dlg("White", 1); flushTimers()')
+    L('dlg("White", 1)')   # какую сферу Жёлтого
+    if wsp >= 6:
+        check(g._ui["attrs"]["dlg_White.active"] == "true", "у Белого уже 6 сфер — спрашивает, какую свою сбросить")
+        L('dlg("White", 1)')
+    check(len(to_py(E('Play.spheresOf("Yellow")'))) == yel - 1, "«Реквизиция»: сфера ушла у Жёлтого")
+    check(len(to_py(E('Play.spheresOf("White")'))) == min(6, wsp + 1), "и пришла к Белому")
+    check(E('S.pending.White') is None, "розыгрыш закончен")
+    L('S.current = "Red"; for _, s in ipairs(Play.spheresOf("Red")) do end')
+    L('rz = makeCard("rodovye-zemli", "Red"); makeCard("kazarmy", "Red")')
+    L('S.current = "White"')
+
+    print("Эффекты: Десятина и Шантаж")
+    L('S.players.Yellow.res.church = 10')
+    ysph = to_py(E('#Play.spheresOf("Yellow")'))
+    if ysph == 0:
+        L('local s = makeCard("cerkvi", "Yellow"); s.setPosition(Play.sphereSpot("Yellow", 0))')
+    L('ds = makeCard("desyatina", "White"); playCard("White", ds, "Yellow", 0, 6); dlg("White", 1); flushTimers()')
+    check(g._ui["attrs"]["dlg_White.active"] == "true", "«Десятина»: спрашивает, на какую сферу")
+    L('dlg("White", 1)')
+    check(E('S.permanents[ds.getGUID()].on') is not None, "«Десятина» лежит на сфере Жёлтого")
+    w0 = g.Res.get("White", "wealth")
+    L('Turn.begin("Yellow")')
+    check(g.Res.get("White", "wealth") == w0 + 1, "доход сферы Жёлтого принёс Белому +1 Богатства")
+    L('S.current = "White"; S.pending = {}')
+    L('sh = makeCard("shantazh", "White"); playCard("White", sh, "Red", 1, 10); dlg("White", 1); flushTimers()')
+    check(g._ui["attrs"]["dlg_White.active"] == "true", "третья постоянная карта — спрашивает, какую убрать")
+    L('dlg("White", 1)')   # убрать «Дезертирство»
+    rw, ww = g.Res.get("Red", "wealth"), g.Res.get("White", "wealth")
+    L('Turn.begin("Red")')
+    check(g._ui["attrs"]["dlg_White.active"] == "true", "«Шантаж»: автор выбирает, чем платит жертва")
+    check(E('dlgButtons("White")') == 4, "«Шантаж»: на выбор только 4 Склонности")
+    rc, wc = g.Res.get("Red", "church"), g.Res.get("White", "church")
+    L('dlg("White", 2)')   # вторая Склонность — церковь
+    check(g.Res.get("Red", "church") == rc - 1 and g.Res.get("White", "church") == wc + 1
+          and g.Res.get("Red", "wealth") == rw, "жертва заплатила 1 Склонности церкви")
+    check(len(E('sh').buttons) == 1, "на «Шантаже» есть кнопка «Откупиться»")
+    L('S.pending = {}; S.current = "Red"; vvCardBtn1(sh, "White")')
+    check(E('S.permanents[sh.getGUID()] ~= nil'), "автор откупиться не может (кнопка для жертвы)")
+    L('S.players.Red.res.influence = 10; S.players.Red.res.wealth = 10; vvCardBtn1(sh, "Red")')
+    check(E('dlgButtons("Red")') == 3, "откуп: 6 Влияния или 6 Богатства (и отмена)")
+    L('dlg("Red", 1); flushTimers()')
+    check(E('S.permanents[sh.getGUID()] == nil') and g.Res.get("Red", "influence") == 4,
+          "Красный откупился за 6 Влияния — «Шантаж» ушёл в сброс")
+    L('S.current = "White"')
+
+    print("Эффекты: Вето")
+    L('dn2 = makeCard("doneseniya", "White")')
+    dealt2 = to_py(E("_dealt")).get("White", 0)
+    L('playCard("White", dn2, "White", 0, 6); dlg("White", 1); flushTimers()')
+    check(E('S.react == nil'), "окна ожидания «Вето» нет")
+    check(to_py(E("_dealt")).get("White", 0) > dealt2, "«Донесения» сработали сразу")
+    check(E('Data.card.veto.automation') == "manual", "«Вето» пока вручную")
+
+    print("Эффекты: Гвардия и Трибунал")
+    # неразыгранная «Гвардия» просто лежит на поле Красного — не защищает
+    L('gv0 = makeCard("gvardiya", "Red"); gv0.setPosition(Board.seatToWorld("Red", -6, 10, 1))')
+    L('S.players.Red.res.people = 3')
+    L('o0 = makeCard("obvineniya-v-korrupcii", "White"); playCard("White", o0, "White", 0, 6); dlg("White", 1); flushTimers(); dlg("White", 1); dlg("White", 1)')
+    check(g.Res.get("Red", "people") == 0, f"неразыгранная «Гвардия» не защищает (народ {g.Res.get('Red', 'people')})")
+    L('gv0.destruct()')
+    L('gv = makeCard("gvardiya", "White"); playCard("White", gv, "Red", -6, 10)')
+    check(E('S.permanents[gv.getGUID()] ~= nil and S.permanents[gv.getGUID()].class'), "«Гвардия» лежит перед Красным (вне лимита)")
+    L('S.players.Red.res.people = 2')
+    L('o2 = makeCard("obvineniya-v-korrupcii", "White"); playCard("White", o2, "White", 0, 6); dlg("White", 1); flushTimers(); dlg("White", 1); dlg("White", 1)')
+    check(g.Res.get("Red", "people") == 1, "«Гвардия»: народ Красного не ниже 1 (2 → 1, а не 0)")
+    before = len(to_py(E('Play.permanentsOf("White")')))
+    L('tb = makeCard("voennyy-tribunal", "White"); playCard("White", tb, "White", 0, 6); dlg("White", 1); flushTimers(); dlg("White", 1)')
+    check(len(to_py(E('Play.permanentsOf("White")'))) == before - 1, "«Военный трибунал» снял постоянную карту")
+
+    print("Классовые карты из своей зоны")
+    L('S.current = "White"; S.pending = {}')
+    L('gz = makeCard("gvardiya", "White"); gz.setPosition(Board.seatZonePos("White", "class", 1))')
+    L('gz.held_by_color = "White"; onObjectPickUp("White", gz); gz.held_by_color = nil')
+    L('local p = Board.seatToWorld("Red", -6, 10, 1); gz.pos = {x = p[1], y = p[2], z = p[3]}; onObjectDrop("White", gz); flushTimers()')
+    check(E('S.permanents[gz.getGUID()] ~= nil'), "«Гвардию» взяли из зоны классовых карт и положили перед Красным — разыграна")
+    L('gz.held_by_color = "White"; onObjectPickUp("White", gz); gz.held_by_color = nil')
+    L('local p = Board.seatZonePos("White", "class", 1); gz.pos = {x = p[1], y = p[2], z = p[3]}; onObjectDrop("White", gz)')
+    check(E('#Fx.permanents() == 0 or S.permanents[gz.getGUID()] == nil'), "вернули «Гвардию» в свою зону — снята")
+    L('gz.destruct()')
+    L('pl1 = makeCard("yad-v-kubke", "White"); pl1.setPosition(Board.seatZonePos("White", "class", 1))')
+    L('pl1.held_by_color = "White"; onObjectPickUp("White", pl1); pl1.held_by_color = nil')
+    L('local p = Board.seatToWorld("White", 0, 6, 1); pl1.pos = {x = p[1], y = p[2], z = p[3]}; onObjectDrop("White", pl1); flushTimers()')
+    rot = to_py(E('pl1.getRotation()'))
+    check(rot and abs(float(rot[2] if isinstance(rot, list) else rot.get("3", rot.get("z", 0))) - 180) < 1, f"заговор лёг рубашкой вверх ({rot})")
+    check(not any("Яд в кубке" in l for l in last_logs(g, 3)), "в логе нет названия заговора")
+    L('pl2 = makeCard("delatel-koroley", "White"); pl2.setPosition(Board.seatZonePos("White", "class", 1))')
+    L('pl2.held_by_color = "White"; onObjectPickUp("White", pl2); pl2.held_by_color = nil')
+    L('local p = Board.seatToWorld("White", 2, 6, 1); pl2.pos = {x = p[1], y = p[2], z = p[3]}; onObjectDrop("White", pl2); flushTimers()')
+    check(E('Board.inSeatZone("White", "class", pl2.getPosition())'), "второй заговор не выложить — вернулся в зону")
+    L('onObjectRotate(pl1, 0, 0, "White", 0, 180)')
+    check(any("раскрывает заговор «Яд в кубке»" in l for l in last_logs(g, 2)), "раскрытие заговора в логе")
+    L('pl2.held_by_color = "White"; onObjectPickUp("White", pl2); pl2.held_by_color = nil')
+    L('local p = Board.seatToWorld("White", 2, 6, 1); pl2.pos = {x = p[1], y = p[2], z = p[3]}; onObjectDrop("White", pl2); flushTimers()')
+    check(E('Board.inSeatZone("White", "class", pl2.getPosition())'), "раскрытый заговор ещё на столе — второй не выложить")
+    # заговор на краю зоны не засчитывается как выложенный
+    L('local p = Board.seatZonePos("White", "class", 1); local q = Board.seatToWorld("White", Board.seatZone("White", "class").x + 2.2, Board.seatZone("White", "class").z, 1)')
+    L('pl1.held_by_color = "White"; onObjectPickUp("White", pl1); pl1.held_by_color = nil')
+    L('local p = Board.seatZonePos("White", "class", 1); pl1.pos = {x = p[1], y = p[2], z = p[3]}; onObjectDrop("White", pl1)')
+    check(E('S.plots.White == nil and S.plot_wait.White == true'), "вернули заговор в зону — учтено, новый только в следующий ход")
+    check(abs(float(to_py(E('pl1.getRotation()'))[2])) < 1, "вернувшийся заговор лицом вверх")
+    L('pl2.held_by_color = "White"; onObjectPickUp("White", pl2); pl2.held_by_color = nil')
+    L('local p = Board.seatToWorld("White", 2, 6, 1); pl2.pos = {x = p[1], y = p[2], z = p[3]}; onObjectDrop("White", pl2); flushTimers()')
+    check(E('Board.inSeatZone("White", "class", pl2.getPosition())'), "в тот же ход новый заговор не выложить")
+    L('Play.newTurn("White")')
+    L('pl2.held_by_color = "White"; onObjectPickUp("White", pl2); pl2.held_by_color = nil')
+    L('local p = Board.seatToWorld("White", 2, 6, 1); pl2.pos = {x = p[1], y = p[2], z = p[3]}; onObjectDrop("White", pl2); flushTimers()')
+    check(E('S.plots.White == pl2.getGUID()'), "в следующий ход — можно")
+    L('pl1.destruct(); pl2.destruct(); S.plots = {}; S.plot_wait = {}')
+
+    print("Эффекты: остальные карты")
+    L('for _, c in ipairs(S.order) do for _, r in ipairs(Data.resources) do S.players[c].res[r.id] = 20 end end')
+    L('S.permanents = {}; S.pending = {}; S.current = "White"')
+    # у Красного — сфера для выкупа
+    L('rs = makeCard("trakt" .. "iry", "Red"); rs.setPosition(Play.sphereSpot("Red", 1))')
+    rsph = len(to_py(E('Play.spheresOf("Red")')))
+    L('vk = makeCard("vykup", "White"); playCard("White", vk, "White", 0, 6); dlg("White", 1); flushTimers()')
+    L('while _ui.attrs["dlg_White.active"] == "true" do dlg("White", 1) end')   # у кого / какую / своя сфера на сброс
+    check(g._ui["attrs"]["dlg_Red.active"] == "true", "«Выкуп»: владелец решает — отдать или откупиться")
+    L('dlg("Red", 2)')
+    check(g.Res.get("Red", "wealth") == 15 and len(to_py(E('Play.spheresOf("Red")'))) == rsph,
+          "владелец отказался: заплатил 5 Богатства в банк, сфера осталась у него")
+    L('S.players.Red.res.wealth = 3')
+    L('vk2 = makeCard("vykup", "White"); playCard("White", vk2, "White", 0, 6); dlg("White", 1); flushTimers()')
+    L('while _ui.attrs["dlg_White.active"] == "true" do dlg("White", 1) end')
+    check(E('dlgButtons("Red")') == 1, "Богатства на отказ не хватает — только «Отдать»")
+    w0 = g.Res.get("White", "wealth")
+    L('dlg("Red", 1); while _ui.attrs["dlg_White.active"] == "true" do dlg("White", 1) end')
+    check(g.Res.get("Red", "wealth") == 3 and g.Res.get("White", "wealth") == w0, "сфера отдана даром — Богатство ни у кого не изменилось")
+    check(len(to_py(E('Play.spheresOf("Red")'))) == rsph - 1, "сфера ушла от Красного")
+
+    L('S.players.White.res.wealth = 20')
+    L('S.permanents = {}')
+    L('hz = makeCard("hleba-i-zrelisch", "White"); playCard("White", hz, "White", 0, 10); dlg("White", 1); flushTimers()')
+    w0, p0 = g.Res.get("White", "wealth"), g.Res.get("White", "people")
+    L('vvCardBtn1(hz, "White"); dlg("White", 6); dlg("White", 1)')   # «Всё», «Готово»
+    check(g.Res.get("White", "wealth") == w0 - 5 and g.Res.get("White", "people") == p0 + 5,
+          "«Хлеба и зрелищ»: не больше 5 Богатства → +5 народа")
+
+    a0 = g.Res.get("White", "aristocracy")
+    n = len(to_py(E('Play.spheresOf("White")')))
+    L('rd = makeCard("rodoslovnaya", "White"); playCard("White", rd, "White", 0, 6); dlg("White", 1); flushTimers()')
+    check(g.Res.get("White", "aristocracy") == a0 + n, f"«Родословная»: +{n} аристократии за сферы")
+
+    L('pt = makeCard("peticiya-naroda", "White"); playToCenter("White", pt, "center"); dlg("White", 1); flushTimers()')
+    yp = g.Res.get("Yellow", "people")
+    L('Turn.begin("Yellow")')
+    check(g.Res.get("Yellow", "people") == yp - 1, "«Петиция народа» в центре: каждый в начале хода −1 народа")
+    L('S.current = "White"; S.pending = {}')
+
+    L('rv = makeCard("reviziya", "White"); playCard("White", rv, "Red", 2, 10); dlg("White", 1); flushTimers()')
+    L('while _ui.attrs["dlg_White.active"] == "true" do dlg("White", 1) end')
+    rw = g.Res.get("Red", "wealth")
+    L('Turn.begin("Red")')
+    check(g.Res.get("Red", "wealth") == rw - 1, "«Ревизия»: −1 Богатства")
+    check(any("Ревизия" in c and "осталось" in c for c in to_py(E("_chat"))[-8:]), "автор видит остаток Богатства")
+    L('S.current = "White"; S.pending = {}')
+
+    L('pm = makeCard("pamflety", "White"); playCard("White", pm, "Yellow", 2, 10); dlg("White", 1); flushTimers()')
+    L('while _ui.attrs["dlg_White.active"] == "true" do dlg("White", 1) end')
+    yp = g.Res.get("Yellow", "people")
+    L('S.current = "Red"; vvCardBtn1(pm, "Red"); dlg("Red", 1)')
+    check(g.Res.get("Yellow", "people") == yp - 1, "«Памфлеты»: любой в свой ход платит 1 Влияния — цель −1 народа")
+    L('S.current = "White"; S.pending = {}')
+
+    L('S.permanents = {}')
+    L('fm = makeCard("finansovye-mahinacii", "White"); playCard("White", fm, "White", 3, 10); dlg("White", 1); flushTimers()')
+    L('makeCard("greh-gordyni", "White"); makeCard("greh-gordyni", "White")')
+    w0 = g.Res.get("White", "wealth")
+    L('vvCardBtn1(fm, "White"); dlg("White", 2); dlg("White", 3); dlg("White", 1)')
+    check(g.Res.get("White", "wealth") == w0 + 2, "«Финансовые махинации»: сбросил 2 карты — +2 Богатства")
+    L('vvCardBtn1(fm, "White")')
+    check(g._ui["attrs"]["dlg_White.active"] == "false", "второй раз за ход — нельзя")
+
+    L('rz = makeCard("rodovye-zemli", "White"); playCard("White", rz, "White", 3, 6); dlg("White", 1); flushTimers()')
+    check(g._ui["attrs"]["dlg_White.active"] == "true", "«Родовые земли»: спрашивает, на какую свою сферу")
+    L('dlg("White", 1)')
+    protected = E('S.permanents[rz.getGUID()].on')
+    check(E(f'Fx.protected("{protected}")'), "сфера под «Родовыми землями» защищена")
+    check(E(f'(function() for _, o in ipairs(Fx.vulnerableSpheres("White")) do if o.getGUID() == "{protected}" then return false end end return true end)()'),
+          "её нельзя забрать или уничтожить")
+
+    L('S.current = "White"; S.pending = {}')
+    L('ig = makeCard("indulgenciya", "White"); playCard("White", ig, "White", 0, 6)')
+    check(E('Play.handAt(ig.getPosition())') == "White", "«Индульгенция» без чужих карт на столе — назад в руку")
+    L('S.current = "Yellow"')
+    L('ig2 = makeCard("indulgenciya", "Yellow"); playCard("Yellow", ig2, "Yellow", 0, 6); dlg("Yellow", 1); flushTimers()')
+    yw = g.Res.get("Yellow", "wealth")
+    L('(function() local l = {} for _, e in ipairs(Fx.permanents()) do if e.info.author ~= "Yellow" and not e.info.class then table.insert(l, e) end end for i, e in ipairs(l) do if e.guid == pm.getGUID() then dlg("Yellow", i) end end end)()')
+    check(E('S.permanents[pm.getGUID()] == nil'), "«Индульгенция»: Жёлтый снял с себя «Памфлеты»")
+    check(g.Res.get("Yellow", "wealth") == yw, "с себя — без платы")
+    L('S.current = "White"; S.pending = {}')
+
+    L('ar = makeCard("arhiv", "White"); playCard("White", ar, "White", 0, 6); dlg("White", 1); flushTimers()')
+    L('while _ui.attrs["dlg_White.active"] == "true" do dlg("White", 1) end')
+    check(any("берёт из сброса" in l for l in last_logs(g, 3)), "«Архив»: карта из сброса взята в руку")
+    L('sc = makeCard("razvedka", "White"); playCard("White", sc, "White", 0, 6); dlg("White", 1); flushTimers()')
+    check(g._ui["values"]["dlgt_White"].startswith("Верх колоды"), "«Разведка»: показаны 3 верхние карты")
+    L('dlg("White", 1); dlg("White", 2); flushTimers(); dlg("White", 1); flushTimers()')
+    check(any("под колоду" in l for l in last_logs(g, 3)), "одну карту положил под колоду")
+    hw, hr = len(to_py(E('Fx.hand("White")'))), len(to_py(E('Fx.hand("Red")')))
+    L('pp = makeCard("podmetnoe-pismo", "White"); playCard("White", pp, "White", 0, 6); dlg("White", 1); flushTimers(); dlg("White", 1)')
+    check(len(to_py(E('Fx.hand("Red")'))) == hr, "«Подмётное письмо»: у Красного столько же карт")
+    check(any("обмениваются" in l for l in last_logs(g, 3)), "обмен в логе (без названий в общем логе)")
+
+    print("Эффекты: снятие и присвоение чужих карт")
+    L('S.permanents = {}; S.pending = {}')
+    L('for _, c in ipairs(S.order) do for _, r in ipairs(Data.resources) do S.players[c].res[r.id] = 20 end end')
+    L('S.current = "Red"; dz = makeCard("dezertirstvo", "Red"); playCard("Red", dz, "Yellow", 2, 10); dlg("Red", 1); flushTimers()')
+    L('while _ui.attrs["dlg_Red.active"] == "true" do dlg("Red", 1) end')
+    check(E('S.permanents[dz.getGUID()] ~= nil'), "Красный положил «Дезертирство» перед Жёлтым")
+    L('S.current = "White"')
+    ra = g.Res.get("Red", "aristocracy")
+    L('ss = makeCard("skandal-v-svete", "White"); playCard("White", ss, "White", 0, 6); dlg("White", 1); flushTimers(); dlg("White", 1)')
+    check(E('S.permanents[dz.getGUID()] == nil'), "«Скандал в свете» снял чужую карту")
+    check(g.Res.get("Red", "aristocracy") == ra - 2, "автор снятой карты (Красный) −2 аристократии")
+    L('S.current = "Red"; dz2 = makeCard("dezertirstvo", "Red"); playCard("Red", dz2, "Yellow", 2, 10); dlg("Red", 1); flushTimers()')
+    L('while _ui.attrs["dlg_Red.active"] == "true" do dlg("Red", 1) end')
+    L('S.current = "White"')
+    L('su = makeCard("samoupravstvo", "White"); playCard("White", su, "White", 0, 6); dlg("White", 1); flushTimers(); dlg("White", 1)')
+    check(E('S.permanents[dz2.getGUID()].author') == "White", "«Самоуправство»: автор карты теперь Белый")
+    check(E('S.permanents[dz2.getGUID()].holder') == "Yellow", "карта осталась перед Жёлтым")
+    wa, ya = g.Res.get("White", "army"), g.Res.get("Yellow", "army")
+    L('Turn.begin("Yellow")')
+    check(g.Res.get("White", "army") == wa + 1 and g.Res.get("Yellow", "army") == ya - 1,
+          "присвоенное «Дезертирство» работает на Белого")
+    L('S.current = "Red"; S.pending = {}; pm2 = makeCard("pamflety", "Red"); playCard("Red", pm2, "Yellow", 2, 10); dlg("Red", 1); flushTimers()')
+    L('while _ui.attrs["dlg_Red.active"] == "true" do dlg("Red", 1) end')
+    L('S.current = "White"')
+    rw = g.Res.get("Red", "wealth")
+    L('pk = makeCard("perekup", "White"); playCard("White", pk, "White", 0, 6); dlg("White", 1); flushTimers(); dlg("White", 1)')
+    check(E('S.permanents[pm2.getGUID()] == nil'), "«Перекуп» снял чужие «Памфлеты»")
+    check(E('Play.handAt(pm2.getPosition())') == "White", "«Памфлеты» ушли Белому в руку")
+    check(g.Res.get("Red", "wealth") == rw + 2, "автор (Красный) получил 2 Богатства")
+    L('ig3 = makeCard("indulgenciya", "Yellow"); S.current = "Yellow"; playCard("Yellow", ig3, "Yellow", 0, 6); dlg("Yellow", 1); flushTimers()')
+    L('S.players.Red.res.wealth = 20; S.players.Red.res.influence = 20')
+    # единственная чужая для Жёлтого карта — «Дезертирство» Белого перед ним самим: снимает с себя, без платы
+    yw = g.Res.get("Yellow", "wealth")
+    L('dlg("Yellow", 1)')
+    check(E('S.permanents[dz2.getGUID()] == nil'), "«Индульгенция» сняла присвоенное «Дезертирство»")
+    check(g.Res.get("Yellow", "wealth") == yw, "сняла с себя — платы нет")
+    L('S.current = "Red"; S.pending = {}; dz3 = makeCard("dezertirstvo", "Red"); playCard("Red", dz3, "Yellow", 2, 10); dlg("Red", 1); flushTimers()')
+    L('while _ui.attrs["dlg_Red.active"] == "true" do dlg("Red", 1) end')
+    L('S.current = "White"; S.players.Yellow.res.wealth = 5')
+    ww = g.Res.get("White", "wealth")
+    L('ig4 = makeCard("indulgenciya", "White"); playCard("White", ig4, "White", 0, 6); dlg("White", 1); flushTimers(); dlg("White", 1)')
+    check(E('S.permanents[dz3.getGUID()] == nil'), "«Индульгенция» сняла карту Красного с Жёлтого")
+    check(g.Res.get("Yellow", "wealth") == 3 and g.Res.get("White", "wealth") == ww + 2,
+          "сняла с другого — он (Жёлтый) платит разыгравшему 2 Богатства")
+    L('S.current = "White"; S.pending = {}; S.permanents = {}')
+
+    print("Классовые карты: содержание Гвардии и доход с Долга")
+    # сферы Богатства Белого на время убраны со стола, чтобы доход не мешал счёту
+    L('_away = {} for _, o in ipairs(Play.spheresOf("White")) do if Data.card[o.getGMNotes()].resource == "Богатство" then table.insert(_away, {o, o.getPosition()}) o.setPosition({0, 1, -40}) end end')
+    L('S.players.White.res.wealth = 2')
+    L('gu = makeCard("gvardiya", "White"); playCard("White", gu, "Red", -6, 10)')
+    check(E('S.permanents[gu.getGUID()] ~= nil'), "«Гвардия» лежит перед Красным")
+    L('Turn.begin("White")')
+    check(g.Res.get("White", "wealth") == 1, "в начале хода Генерал (автор) платит 1 Богатства за Гвардию")
+    L('S.players.White.res.wealth = 0; S.pending = {}')
+    L('Turn.begin("White")')
+    check(E('S.permanents[gu.getGUID()] == nil'), "нечем платить — Гвардия распускается")
+    L('S.current = "White"; S.pending = {}; gu.destruct()')
+    L('S.players.Red.res.influence = 10')
+    L('dg = makeCard("dolg", "Red"); dg.setPosition(Board.seatToWorld("Yellow", 2, 10, 1))')
+    L('S.permanents[dg.getGUID()] = {id = "dolg", author = "Red", holder = "Yellow", class = true, seq = Fx.nextSeq()}')
+    L('Turn.begin("Red")')
+    check(any("Долг" in l and "Влияние +1" in l for l in last_logs(g, 14)), "«Долг» перед должником: Патриций +1 Влияния в начале своего хода")
+    L('S.permanents[dg.getGUID()] = nil; dg.destruct(); S.current = "White"; S.pending = {}')
+    L('for _, a in ipairs(_away) do a[1].setPosition(a[2]) end')
+
+    print("Потолок ресурса 59")
+    L('S.players.White.res.church = 58')
+    L('Res.change("White", "church", 5, "тест")')
+    check(g.Res.get("White", "church") == 59, "излишек сверх 59 сгорает")
+    L('S.players.White.res.church = 20')
+
+    print("Меняла и коробка")
+    L('S.current = "White"; S.pending = {}; S.changer_off = false')
+    L('for _, r in ipairs(Data.resources) do S.players.White.res[r.id] = 10 end')
+    L('mc = makeCard("dezertirstvo", "White"); playToCenter("White", mc, "changer")')
+    check(g.Res.get("White", "army") == 11, "военная карта у Менялы — +1 армии")
+    L('mc2 = makeCard("reviziya", "White"); playToCenter("White", mc2, "changer")')
+    check(g.Res.get("White", "wealth") == 11, "финансовая карта у Менялы — +1 Богатства")
+    L('mc3 = makeCard("doneseniya", "White"); playToCenter("White", mc3, "changer")')
+    check(g.Res.get("White", "influence") == 11, "общее действие у Менялы — +1 Влияния")
+    L('S.current = "Red"; mc4 = makeCard("pamflety", "White"); playToCenter("White", mc4, "changer")')
+    check(E('Play.handAt(mc4.getPosition())') == "White" and g.Res.get("White", "people") == 10, "в чужой ход Меняла карту не берёт")
+    L('S.current = "White"')
+    L('bx = makeCard("pamflety", "White"); playToCenter("White", bx, "box")')
+    check(g.Res.get("White", "wealth") == 12, "продажа в коробку — +1 Богатства")
+    check(E('Piles.inCenter("box", bx.getPosition())'), "проданная карта лежит в коробке")
+    dealt0 = to_py(E("_dealt")).get("White", 0)
+    L('vvBuyBtn(makePlayer("White"))')
+    check(to_py(E("_dealt")).get("White", 0) == dealt0 + 1 and g.Res.get("White", "influence") == 8,
+          "«Купить карту»: 3 Влияния — 1 карта")
+    L('S.changer_off = true; mc5 = makeCard("pamflety", "White"); playToCenter("White", mc5, "changer")')
+    check(E('Play.handAt(mc5.getPosition())') == "White", "Менялу убрали законом — карту не берёт")
+    L('vvBuyBtn(makePlayer("White"))')
+    check(g.Res.get("White", "influence") == 8, "и платного добора нет")
+    L('S.changer_off = false; S.permanents = {}')
+
+    print("Эффекты: ручные карты")
+    L('S.players.White.res.influence = 20')
+    L('mn = makeCard("manifest-o-svobodah", "White"); playCard("White", mn, "White", 0, 6); dlg("White", 1); flushTimers()')
+    check(any("вручную" in l for l in last_logs(g, 4)), "у ручной карты в логе — «применяется вручную»")
+
+
 def main():
     lua = new_lua()
     g = lua.globals()
@@ -388,7 +789,7 @@ def main():
     g.onLoad("")
     check(g._lines > 0, "нарисованы линии зон")
     labels = len(to_py(lua.eval("getObjectsWithTag('vv_layout')")) or [])
-    check(labels == 6 * 4 + 7, f"подписи зон созданы ({labels})")
+    check(labels == 6 * 4 + 9, f"подписи зон созданы ({labels})")
     xml = g._ui.xml
     try:
         ET.fromstring("<root>" + xml + "</root>")
@@ -396,6 +797,24 @@ def main():
     except ET.ParseError as e:
         check(False, f"XML интерфейса битый: {e}")
     check('visibility="Red"' in xml, "панель выбора класса Красного видна только Красному")
+
+    print("Пересесть")
+    lua.execute('_moved = nil; _hp = makePlayer("White", true); _hp.changeColor = function(c) _moved = c end')
+    lua.execute('vvSeatBtn(makePlayer("Red", false))')
+    check(g._moved is None, "не хозяин кнопкой не пересаживается")
+    lua.execute('vvSeatBtn(_hp)')
+    lua.execute('vvDlgBtn(_hp, nil, "dlg_White_1")')
+    check(g._moved == "Blue" or g._moved == "Purple", f"хозяин пересел на свободное место ({g._moved})")
+    check("vvSeat" in xml, "кнопка «Пересесть» есть на панели")
+
+    print("Прецедентное право")
+    E = lua.eval
+    ids = to_py(E('Cards.mainDeckIds({})'))
+    names = {to_py(E(f'Data.card["{i}"].mechanic')) for i in ids}
+    check(not (names & {"Война", "Голосование", "Кодекс", "Поддержка трона"}), "на старте в колоде нет поздних карт")
+    check("veto" not in ids and "konfiskaciya" not in ids, "нет карт Совета и Победителя")
+    check("obvineniya-v-korrupcii" in ids, "обычные карты на месте")
+    check(len(to_py(E('Cards.groupIds("war")'))) == 15, "карт войны ждут 15")
 
     print("Выбор классов")
     lua.execute('vvClassBtn(makePlayer("White"), nil, "c_White_general")')
@@ -417,15 +836,17 @@ def main():
 
     spawned = to_py(lua.eval("_spawned"))
     deck = [o for o in spawned if o.get("Nickname") == "Колода"][0]
-    check(len(deck["ContainedObjects"]) == 154 - 3, f"в колоде 154 − 3 стартовые сферы = {len(deck['ContainedObjects'])}")
+    check(len(deck["ContainedObjects"]) == 166 - 76 - 3, f"в колоде 166 − 76 поздних − 3 стартовые сферы = {len(deck['ContainedObjects'])}")
     ids = [c["GMNotes"] for c in deck["ContainedObjects"]]
     check("kazarmy" not in ids and "cerkvi" not in ids, "стартовые сферы Генерала и Епископа убраны из колоды")
     laws = [o for o in spawned if o.get("Nickname") == "Запас законов"][0]
     check(len(laws["ContainedObjects"]) == 20, "запас законов — 20 карт")
     portraits = [o for o in spawned if o.get("GMNotes", "").startswith("portrait-")]
     check(len(portraits) == 3, "три портрета классов на столе")
-    dolg = [o for o in spawned if o.get("Nickname") == "Классовые карты: Патриций"]
-    check(dolg and len(dolg[0]["ContainedObjects"]) == 2, "у Патриция 2 карты «Долг»")
+    dolg = [o for o in spawned if o.get("GMNotes") == "dolg"]
+    check(len(dolg) == 2, "у Патриция 2 карты «Долг», каждая отдельно")
+    zones = [o for o in spawned if o.get("Name") == "FogOfWarTrigger" and "vv_hidden_zone" in (o.get("Tags") or []) and o.get("Transform", {}).get("scaleY") == 3]
+    check(len(zones) == 3, f"над классовыми картами — скрытые зоны ({len(zones)})")
     dealt = to_py(lua.eval("_dealt"))
     check(dealt == {"White": 6, "Red": 6, "Yellow": 6}, f"роздано по 6 карт: {dealt}")
     ids_ok = all(c["CardID"] // 100 in (1, 2) for c in deck["ContainedObjects"])
@@ -556,6 +977,7 @@ def main():
     lua.execute('S.winner = nil')
 
     test_turns(lua, g)
+    test_effects(lua, g)
 
     print("Лог")
     body = tab_body(lua, "Лог партии")

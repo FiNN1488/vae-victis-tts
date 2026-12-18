@@ -56,12 +56,14 @@ function Data.estateResource(cardType)
   return nil
 end
 
--- Классовые карты класса: список id с повторами по числу в комплекте
+-- Классовые карты класса: список id с повторами по числу в комплекте.
+-- Карты с классом «Все» («Крайняя мера», ТЗ 2.5.4) получает игрок любого класса.
+Data.ALL_CLASSES = "Все"
 function Data.classCardIds(classId)
   local cl = Data.class[classId]
   local ids = {}
   for _, c in ipairs(Data.cards) do
-    if c.category == "class" and c.owner_class == cl.name then
+    if c.category == "class" and (c.owner_class == cl.name or c.owner_class == Data.ALL_CLASSES) then
       for _ = 1, Util.int(c.set_copies or 1) do table.insert(ids, c.id) end
     end
   end

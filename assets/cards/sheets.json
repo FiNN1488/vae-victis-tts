@@ -30,12 +30,17 @@
         "desyatina",
         "liturgiya",
         "indulgenciya",
+        "skandal-v-svete",
+        "samoupravstvo",
+        "perekup",
         "plebiscit",
         "pamflety",
         "podzhog",
         "peticiya-naroda",
         "manifest-o-svobodah",
         "veto",
+        "sozyv-soveta",
+        "zakonoproekt",
         "chrezvychaynaya-mera",
         "taynyy-ukaz",
         "konfiskaciya",
@@ -97,16 +102,18 @@
     "class": {
       "file": "sheets/class.png",
       "back": "backs/back_class.png",
-      "cols": 8,
+      "cols": 10,
       "rows": 1,
       "cards": [
         "gvardiya",
         "dolg",
         "kancelyariya",
         "blagoslovenie",
-        "pravo-krovi",
+        "delatel-koroley",
+        "usluga",
         "kuluarnyy-sgovor",
-        "yad-v-kubke"
+        "yad-v-kubke",
+        "kraynyaya-mera"
       ]
     },
     "law": {

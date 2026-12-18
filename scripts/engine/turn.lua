@@ -1,6 +1,7 @@
 -- Ход игрока (ТЗ 2.3, 2.4, 6.3).
--- Начало хода: доход сфер и жетонов Покровителей, «Цена нуля» (если включена),
--- напоминание о постоянных картах, добор 1 карты.
+-- Начало хода (ТЗ 2.3): доход сфер, постоянные карты перед игроком и в центре
+-- (engine/fx.lua; новые первыми), затем проверка жетонов Покровителей и доход
+-- за них, «Цена нуля», добор 1 карты.
 -- Конец хода: кнопка «Ход окончен» проверяет предел руки и передаёт ход.
 -- Ход идёт по часовой стрелке (каждый передаёт ход игроку слева).
 -- Первого игрока модуль выбирает случайно.
@@ -40,19 +41,32 @@ function Turn.spheres(color)
   return out
 end
 
--- Доход в начале хода
+-- Доход сфер в начале хода (ТЗ 2.3, шаг 1.1)
 function Turn.income(color)
-  for _, c in ipairs(Turn.spheres(color)) do
-    local r = Data.resourceByName(c.resource)
-    if r then
-      Res.change(color, r.id, Util.int(c.income or Data.rules.sphere_income), "сфера «" .. c.name .. "»")
+  local seen = {}
+  for _, o in ipairs(Play.spheresOf(color)) do
+    local c = Data.card[o.getGMNotes()]
+    if c and not seen[c.id] then
+      seen[c.id] = true
+      local r = Data.resourceByName(c.resource)
+      if r then
+        Res.change(color, r.id, Util.int(c.income or Data.rules.sphere_income), "сфера «" .. c.name .. "»")
+        Fx.sphereIncome(o)        -- карты, лежащие на сфере («Десятина»)
+      end
     end
   end
+end
+
+-- После сфер и постоянных карт (ТЗ 2.3, шаги 1.3–1.4): проверка жетонов
+-- Покровителей, +1 Влияния за каждый свой жетон, «Цена нуля»
+function Turn.afterIncome(color)
+  S.patrons_frozen = nil
+  Patrons.updateAll()
   local n = Patrons.count(color)
   if n > 0 then
     Res.change(color, universal(), n, "жетоны Покровителей (" .. n .. ")")
   end
-  if S.zero_price then
+  if S.zero_price and S.winner ~= color then
     local k = 0
     for _, r in ipairs(Data.resources) do
       if not r.hidden and Res.get(color, r.id) == 0 then k = k + 1 end
@@ -60,32 +74,6 @@ function Turn.income(color)
     if k > 0 then
       Res.change(color, universal(), -k, "«Цена нуля»: Склонностей на нуле — " .. k)
     end
-  end
-end
-
--- Постоянные карты, которые должны сработать (ТЗ 2.4). Эффекты карт
--- появятся на этапе 4 — пока модуль только напоминает о них.
-local function permanentNames(test)
-  local out = {}
-  for _, o in ipairs(getObjectsWithTag("vv_card")) do
-    local c = Data.card[o.getGMNotes()]
-    if c and c.duration == "permanent" and c.category ~= "sphere" and not o.held_by_color
-        and test(o.getPosition()) then
-      table.insert(out, "«" .. c.name .. "»")
-    end
-  end
-  table.sort(out)
-  return out
-end
-
-function Turn.remindPermanents(color)
-  local mine = permanentNames(function(pos) return Tokens.inField(color, pos) end)
-  local center = permanentNames(function(pos) return Piles.inCenter("center", pos) end)
-  local parts = {}
-  if #mine > 0 then table.insert(parts, "перед игроком — " .. table.concat(mine, ", ")) end
-  if #center > 0 then table.insert(parts, "в центре — " .. table.concat(center, ", ")) end
-  if #parts > 0 then
-    Log.add("Постоянные карты срабатывают (" .. table.concat(parts, "; ") .. ") — эффекты пока применяются вручную.")
   end
 end
 
@@ -107,11 +95,19 @@ function Turn.begin(color)
   end
   S.turn = Util.int(S.turn) + 1
   S.current = color
+  Play.newTurn(color)
   Log.add("Начало хода: " .. Log.who(color) .. ".")
+  -- Внутри фазы дохода жетоны Покровителей не двигаются (FiNN 10.12.2026):
+  -- проверка один раз — после сфер и постоянных карт
+  S.patrons_frozen = true
   Turn.income(color)
-  Turn.remindPermanents(color)
-  Piles.draw(color)
   UIx.refreshTurn()
+  -- постоянные карты могут спросить автора (например, «Шантаж») — добор после них
+  Fx.turnStart(color, function()
+    if S.current ~= color then return end
+    Turn.afterIncome(color)
+    Piles.draw(color)
+  end)
   broadcastToAll("Ходит " .. Seats.name(color) .. ".", {0.83, 0.69, 0.22})
 end
 
@@ -138,6 +134,7 @@ function Turn.finish(player, force)
       return
     end
     Play.cancel(color)
+    if S.patrons_frozen then S.patrons_frozen = nil; Patrons.updateAll() end
     Log.add("Ведущий передаёт ход дальше за " .. Log.who(color) .. ".")
   else
     if player.color ~= color then

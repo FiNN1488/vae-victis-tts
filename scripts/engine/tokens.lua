@@ -237,9 +237,19 @@ function Tokens.restore()
     local o = getObj(guid)
     if o then Tokens.addButtons(o, info.color, info.rid) end
   end
-  for _, guid in pairs(S.token_zones or {}) do
-    local z = getObj(guid)
-    if z then z.interactable = false end
+  for _, z in ipairs(getObjectsWithTag("vv_hidden_zone")) do
+    z.interactable = false
+  end
+end
+
+-- Кто-то пересел: заново выложить скрытые столбики, чтобы TTS пересчитал,
+-- кому их видно (сам он при смене цвета скрытые зоны не обновляет — замечено
+-- FiNN 05.12.2026: после пересадки видны чужие Влияние и Богатство)
+function Tokens.refreshHidden()
+  for color in pairs(S.players or {}) do
+    for _, r in ipairs(Data.resources) do
+      if r.hidden then Tokens.refresh(color, r.id) end
+    end
   end
 end
 

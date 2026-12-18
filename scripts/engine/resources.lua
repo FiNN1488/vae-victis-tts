@@ -1,5 +1,6 @@
 -- Учёт шести ресурсов (ТЗ 2.1, 6.2).
--- Ни один ресурс не опускается ниже 0. Любое изменение пишется в лог.
+-- Ни один ресурс не опускается ниже 0 и не поднимается выше потолка (59).
+-- Любое изменение пишется в лог.
 Res = {}
 
 function Res.get(color, rid)
@@ -16,6 +17,12 @@ function Res.visibleToAll(color, rid)
   return rid == "wealth" and S.winner == color
 end
 
+-- Потолок любого ресурса (ТЗ 2.1, FiNN 11.12.2026): всё сверх него сгорает
+function Res.cap()
+  local c = Util.int(Data.rules.resource_cap)
+  return c > 0 and c or math.huge
+end
+
 -- Изменить ресурс на delta. reason — причина для лога
 -- («ручная правка», «оплата «Дезертирства»» и т.п.).
 -- Возвращает старое и новое значение (или nil, если игрока нет в партии).
@@ -23,7 +30,7 @@ function Res.change(color, rid, delta, reason)
   local p = S.players[color]
   if not (p and p.res) then return nil end
   local old = Util.int(p.res[rid])
-  local new = math.max(0, old + Util.int(delta))
+  local new = math.min(Res.cap(), math.max(0, old + Util.int(delta)))
   if new == old then return old, new end
   p.res[rid] = new
 
@@ -62,12 +69,13 @@ function Res.transfer(from, to, rid, n, reason)
   if n <= 0 then return 0 end
   local fo, to_old = Res.get(from, rid), Res.get(to, rid)
   pf.res[rid] = fo - n
-  pt.res[rid] = to_old + n
+  local to_new = math.min(Res.cap(), to_old + n)   -- сверх потолка сгорает
+  pt.res[rid] = to_new
   local head = string.format("%s → %s: %s %s %d", Log.who(from), Log.who(to), reason or "передаёт",
     Data.res[rid].short, n)
   Log.add(
-    string.format("%s (%s; %s).", head, shown(from, rid, fo, fo - n, true), shown(to, rid, to_old, to_old + n, true)),
-    string.format("%s (%s; %s).", head, shown(from, rid, fo, fo - n, false), shown(to, rid, to_old, to_old + n, false)))
+    string.format("%s (%s; %s).", head, shown(from, rid, fo, fo - n, true), shown(to, rid, to_old, to_new, true)),
+    string.format("%s (%s; %s).", head, shown(from, rid, fo, fo - n, false), shown(to, rid, to_old, to_new, false)))
   Res.changed(from, rid)
   Res.changed(to, rid)
   return n

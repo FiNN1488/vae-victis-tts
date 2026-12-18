@@ -69,6 +69,15 @@ function Board.seatZonePos(color, zoneId, lift)
   return Board.seatToWorld(color, z.x, z.z, lift or 1)
 end
 
+-- Лежит ли точка в зоне места (margin — запас по краям)
+function Board.inSeatZone(color, zoneId, pos, margin)
+  local z = Board.seatZone(color, zoneId)
+  if not z or not pos then return false end
+  local x, zz = Board.worldToSeat(color, pos[1] or pos.x, pos[3] or pos.z)
+  local m = margin or 0.5
+  return math.abs(x - z.x) <= z.w / 2 + m and math.abs(zz - z.z) <= z.h / 2 + m
+end
+
 function Board.centerZonePos(zoneId, lift)
   local z = Board.centerZone(zoneId)
   return Board.centerToWorld(z.x, z.z, lift or 1)

@@ -2,12 +2,12 @@
 """
 Сборка data/cards.json из data/catalog.csv.
 
-Берёт из каталога строки слоя «База» (50 карт колоды) и «Классовая»
+Берёт из каталога строки слоя «База» (55 карт колоды) и «Классовая»
 (классовые карты), добавляет 24 сферы влияния из data/spheres.csv и
 пустой шаблон закона. Строки слоёв «Модуль», «Расширение», «Убрана»
 в базовую колоду не идут. Печатные поля карты берутся как есть; поля движка
-эффектов (on_play и т.п.) пока пустые — они заполняются на этапе 4,
-все карты по умолчанию в ручном режиме ("automation": "manual").
+эффектов (automation, on_play и т.п.) берутся из data/effects.json; карта,
+которой там нет, остаётся в ручном режиме ("automation": "manual").
 
 Запуск:  python tools/make_cards/build_cards.py
 """
@@ -19,6 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CATALOG = ROOT / "data" / "catalog.csv"
 OUT = ROOT / "data" / "cards.json"
+EFFECTS = ROOT / "data" / "effects.json"
 
 # --- Цвета рамок по типу карты (ТЗ 9.1). Церковь — светлое серебро, чтобы
 #     белая рамка была видна на светлой карте. ---
@@ -58,6 +59,7 @@ CLASS_COLORS = {
     "Чиновник":   "#27ae60",
     "Епископ":    "#b8c0c8",
     "Аристократ": "#8e44ad",
+    "Все":        "#7f8c8d",  # «Крайняя мера» — у каждого игрока любого класса
 }
 
 SPHERES_CSV = ROOT / "data" / "spheres.csv"
@@ -265,10 +267,22 @@ def main():
         note="Шаблон для карт Кодекса. Нужно не меньше 20 штук.",
     ))
 
+    # --- Эффекты для движка (этап 4): data/effects.json поверх пустых полей ---
+    effects = json.loads(EFFECTS.read_text(encoding="utf-8"))
+    known = {c["id"] for c in cards}
+    for cid, fx in effects.items():
+        if cid.startswith("_"):
+            continue
+        if cid not in known:
+            raise SystemExit(f"effects.json: нет карты с id {cid}")
+        for c in cards:
+            if c["id"] == cid:
+                c.update(fx)
+
     data = {
         "game": "Горе Побеждённым",
         "source": "собрано из data/catalog.csv (слой «База» и «Классовая») + data/spheres.csv + шаблон закона",
-        "note": "Поля движка (on_play, on_turn_start, while_active, on_leave) заполняются на этапе 4; пока automation=manual.",
+        "note": "Поля движка (automation, place, on_play, on_turn_start, buttons и др.) берутся из data/effects.json.",
         "cards": cards,
     }
 
@@ -286,16 +300,16 @@ def main():
     # --- Самопроверка против ТЗ (раздел 4) ---
     problems = []
     n_action = by_cat["deck"] + by_cat["common_action"]
-    if n_action != 50:
-        problems.append(f"карт колоды без сфер {n_action}, по ТЗ 50")
+    if n_action != 55:
+        problems.append(f"карт колоды без сфер {n_action}, по ТЗ 55")
     if by_cat["sphere"] != 24:
         problems.append(f"сфер {by_cat['sphere']}, по ТЗ 24")
-    if total_copies != 154:
-        problems.append(f"копий в колоде {total_copies}, по ТЗ 154")
+    if total_copies != 166:
+        problems.append(f"копий в колоде {total_copies}, по ТЗ 166")
     if problems:
         print("ВНИМАНИЕ, расхождение с ТЗ: " + "; ".join(problems))
     else:
-        print("Проверка: состав колоды совпадает с ТЗ (50 + 24 сферы = 154 копии).")
+        print("Проверка: состав колоды совпадает с ТЗ (55 + 24 сферы = 166 копий).")
 
 
 if __name__ == "__main__":

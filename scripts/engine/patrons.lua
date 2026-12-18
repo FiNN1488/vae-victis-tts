@@ -108,6 +108,7 @@ end
 -- Пересчитать один жетон (после изменения Склонности)
 function Patrons.update(rid)
   if not (S.started and S.patrons[rid]) then return end
+  if S.patrons_frozen then return end   -- фаза дохода: проверка после неё (ТЗ 2.1.1)
   Patrons.moveTo(rid, Patrons.decide(rid))
 end
 
